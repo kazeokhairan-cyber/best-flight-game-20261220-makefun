@@ -16,7 +16,7 @@ export function makeCamera(plane, shake = 0) {
     y: plane.y + 17,
     heading: plane.heading,
     horizon: horizon + shake,
-    roll: -plane.roll * 0.55,
+    roll: -plane.roll * 0.32,
   };
 }
 
@@ -234,10 +234,10 @@ function drawCloud(ctx, cam, cloud, time) {
   for (let i = 0; i < cloud.puffs; i++) {
     const ox = (rnd() - 0.5) * cloud.s * 1.7 * base.s;
     const oy = (rnd() - 0.5) * cloud.s * 0.34 * base.s;
-    const r = cloud.s * (0.34 + rnd() * 0.3) * base.s;
+    const r = Math.min(cloud.s * (0.34 + rnd() * 0.3) * base.s, 62);
     if (r < 2) continue;
     const g = ctx.createRadialGradient(base.x + ox, base.y + oy - r * 0.35, r * 0.1, base.x + ox, base.y + oy, r);
-    g.addColorStop(0, 'rgba(255,244,230,0.92)');
+    g.addColorStop(0, 'rgba(255,244,230,0.78)');
     g.addColorStop(0.65, 'rgba(248,214,205,0.55)');
     g.addColorStop(1, 'rgba(240,200,205,0)');
     ctx.fillStyle = g;
@@ -417,6 +417,67 @@ function drawRunway(ctx, cam, runway, active, time) {
   }
 }
 
+// A rising spiral column marks a thermal: fly through it for free lift.
+function drawThermal(ctx, cam, th, time) {
+  const base = project(cam, th.x, 0, th.z);
+  if (!base) return;
+  const w = clamp(th.r * base.s, 4, 190);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(140,240,255,0.75)';
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    for (let i = 0; i <= 26; i++) {
+      const t = i / 26;
+      const a = t * Math.PI * 5 + time * 2.6 + k * 2.1;
+      const p = project(cam, th.x + Math.cos(a) * th.r * 0.62, t * 560, th.z + Math.sin(a) * th.r * 0.62);
+      if (!p) continue;
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+    }
+    ctx.globalAlpha = 0.34 + k * 0.16;
+    ctx.lineWidth = clamp(5 * base.s, 1.4, 5);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const top = project(cam, th.x, 600, th.z);
+  if (top && base.fwd < 3800) {
+    ctx.font = '800 17px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(10,30,52,0.72)';
+    const labelW = 150;
+    ctx.beginPath(); ctx.roundRect(top.x - labelW / 2 - 96, top.y - 15, labelW, 30, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,240,255,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#bdf3ff';
+    ctx.fillText('THERMAL ↑ LIFT', top.x - 96, top.y + 1);
+  }
+  void w;
+  ctx.restore();
+}
+
+// Golden collectible star with a pulsing halo.
+function drawStar(ctx, cam, st, time) {
+  const p = project(cam, st.x, st.y + Math.sin(time * 2.4 + st.x) * 7, st.z);
+  if (!p) return;
+  const r = clamp(40 * p.s, 5, 34) * (1 + Math.sin(time * 4 + st.z) * 0.1);
+  ctx.save();
+  const halo = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 2.1);
+  halo.addColorStop(0, 'rgba(255,220,110,0.85)');
+  halo.addColorStop(1, 'rgba(255,210,80,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(p.x, p.y, r * 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5 + Math.sin(time * 1.8) * 0.14;
+    const rr = i % 2 ? r * 0.46 : r;
+    const x = p.x + Math.cos(a) * rr, y = p.y + Math.sin(a) * rr;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#ffd23e'; ctx.fill();
+  ctx.strokeStyle = '#fff3da'; ctx.lineWidth = Math.max(1.4, r * 0.09); ctx.stroke();
+  ctx.restore();
+}
+
 // Draw everything except the aircraft and HUD, far to near.
 export function drawWorld(ctx, game) {
   const { course, world, plane, time } = game;
@@ -444,13 +505,22 @@ export function drawWorld(ctx, game) {
     if (kind === 'done' && p.fwd > 2400) return;
     drawables.push({ fwd: p.fwd, draw: () => drawRing(ctx, cam, ring, kind, time, i) });
   });
+  for (const th of world.thermals || []) {
+    const p = project(cam, th.x, 0, th.z);
+    if (p && p.fwd < 7000) drawables.push({ fwd: p.fwd, draw: () => drawThermal(ctx, cam, th, time) });
+  }
+  for (const st of world.stars || []) {
+    if (st.taken) continue;
+    const p = project(cam, st.x, st.y, st.z);
+    if (p && p.fwd < 7000 && p.fwd > 300) drawables.push({ fwd: p.fwd, draw: () => drawStar(ctx, cam, st, time) });
+  }
   drawables.sort((a, b) => b.fwd - a.fwd);
   for (const d of drawables) d.draw();
 
   // Clouds last so the aircraft can punch through their edges visually.
   const clouds = world.clouds
     .map(c => ({ c, p: project(cam, c.x, c.y, c.z) }))
-    .filter(o => o.p && o.p.fwd < 9000 && o.p.fwd > 130)
+    .filter(o => o.p && o.p.fwd < 9000 && o.p.fwd > 750)
     .sort((a, b) => b.p.fwd - a.p.fwd);
   for (const { c } of clouds) drawCloud(ctx, cam, c, time);
 

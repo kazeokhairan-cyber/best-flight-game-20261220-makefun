@@ -231,16 +231,17 @@ export function drawHud(ctx, game) {
   label(ctx, 'SCORE', 34, 36, 13, '#ffd9a0', 'left');
   label(ctx, String(game.score).padStart(5, '0'), 34, 66, 32, '#ffffff', 'left');
   label(ctx, `RINGS ${Math.min(game.nextRing, game.world.rings.length)}/${game.world.rings.length}`, 34, 96, 15, '#8cdcff', 'left');
+  label(ctx, `★ ${game.starsCollected || 0}/${(game.world.stars || []).length}`, 128, 96, 15, '#ffd23e', 'left');
   label(ctx, formatTime(game.time), 216, 96, 16, '#fff3da', 'right');
   if (game.combo > 1) label(ctx, `COMBO ×${game.combo}`, 216, 40, 15, '#ffb042', 'right');
 
-  drawTargetArrow(ctx, game);
+  if (game.screen === 'flying') drawTargetArrow(ctx, game);
 
   // Instrument cluster along the bottom edge, clear of the aircraft.
   panel(ctx, 18, 636, 360, 148, 0.78);
   gauge(ctx, 104, 712, 52, 'SPEED km/h', String(Math.round(plane.speed)), plane.speed / 300, '#5fd4ff', 10);
   artificialHorizon(ctx, plane, 222, 712, 48);
-  gauge(ctx, 330, 712, 52, 'ALTITUDE m', String(Math.max(0, Math.round(plane.y))), plane.y / 800, '#ffb042', 8);
+  gauge(ctx, 330, 712, 52, 'ALTITUDE m', String(Math.max(0, Math.round(plane.y - 26))), Math.max(0, plane.y - 26) / 800, '#ffb042', 8);
 
   panel(ctx, 902, 636, 360, 148, 0.78);
   bar(ctx, 926, 678, 312, plane.throttle, plane.boosting ? '#ff7a3c' : '#6ee6a0',
@@ -250,6 +251,7 @@ export function drawHud(ctx, game) {
   label(ctx, `VERT ${plane.vy >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(plane.vy))} m/s`, 926, 758, 14.5, '#cfe8ff', 'left');
   label(ctx, game.windLabel || 'WIND CALM', 1238, 758, 14.5, '#cfe8ff', 'right');
 
+  if (game.screen !== 'flying') return;
   // Centre reticle the pilot aims through the rings with.
   ctx.strokeStyle = 'rgba(255,243,218,0.85)';
   ctx.lineWidth = 2.4;
@@ -263,10 +265,22 @@ export function drawHud(ctx, game) {
   ctx.beginPath(); ctx.arc(640, 398, 3, 0, Math.PI * 2);
   ctx.fillStyle = '#ffb042'; ctx.fill();
 
+  // Mechanic chips: thermal lift and gust state, always readable.
+  const chips = [];
+  if (game.inThermal) chips.push(['THERMAL ↑ +LIFT', '#8cdcff']);
+  if (game.gustWarn) chips.push([game.gustWarn, '#ffb27a']);
+  chips.forEach(([text, colour], i) => {
+    const y = 128 + i * 38;
+    panel(ctx, 640 - 118, y - 16, 236, 32, 0.78);
+    label(ctx, text, 640, y + 1, 16.5, colour);
+  });
   if (game.message && game.messageT > 0) {
     const a = clamp(game.messageT, 0, 1);
     ctx.globalAlpha = a;
-    label(ctx, game.message, 640, 196, 34, game.messageColour || '#ffe9a8');
+    ctx.font = `800 25px ${FONT}`;
+    const mw = ctx.measureText(game.message).width + 44;
+    panel(ctx, 640 - mw / 2, 176, mw, 40, 0.72);
+    label(ctx, game.message, 640, 197, 25, game.messageColour || '#ffe9a8');
     ctx.globalAlpha = 1;
   }
   if (game.warning) {
@@ -344,26 +358,36 @@ function wrapText(ctx, text, cx, y, maxWidth, lineHeight) {
 }
 
 export function drawWin(ctx, game) {
-  panel(ctx, 330, 104, 620, 452, 0.88);
-  label(ctx, '🛬  TOUCHDOWN AT DAWNPOST', 640, 168, 21, '#6ee6a0');
-  bigTitle(ctx, 'SORTIE COMPLETE', 228, 52);
+  // Confetti over the field while the plane sits on the runway.
+  const cols = ['#ffd23e', '#6ee6a0', '#ff8c5a', '#8cdcff', '#ff6b9d'];
+  for (let i = 0; i < 110; i++) {
+    const x = (i * 173) % 1280, y = ((i * 97 + game.time * 46) % 620);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(i * 1.7 + game.time * 2);
+    ctx.fillStyle = cols[i % cols.length]; ctx.globalAlpha = 0.9;
+    ctx.fillRect(-5, -2.5, 10, 5); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  panel(ctx, 52, 96, 540, 478, 0.88);
+  label(ctx, '🛬  TOUCHDOWN AT DAWNPOST', 322, 168, 20, '#6ee6a0');
+  ctx.save(); ctx.translate(-318, 0); bigTitle(ctx, 'SORTIE COMPLETE', 228, 46); ctx.restore();
   const stars = game.stars || 1;
   for (let i = 0; i < 3; i++) {
-    label(ctx, '★', 580 + i * 60, 292, 52, i < stars ? '#ffd23e' : 'rgba(255,255,255,0.22)');
+    label(ctx, '★', 262 + i * 60, 292, 52, i < stars ? '#ffd23e' : 'rgba(255,255,255,0.22)');
   }
   const rows = [
     ['Rings threaded', `${game.world.rings.length} / ${game.world.rings.length}`],
     ['Bullseyes', String(game.bullseyes)],
+    ['Stars collected', `${game.starsCollected || 0} / ${(game.world.stars || []).length}`],
     ['Flight time', `${formatTime(game.finishTime)}  (par ${formatTime(game.course.par)})`],
     ['Fuel remaining', `${Math.max(0, Math.round(game.fuel))}%`],
     ['Landing', game.landingGrade || 'Smooth'],
     ['Final score', String(game.score)],
   ];
   rows.forEach(([k, v], i) => {
-    label(ctx, k, 430, 348 + i * 31, 17.5, '#cfe8ff', 'left', 600);
-    label(ctx, v, 850, 348 + i * 31, 17.5, '#ffffff', 'right');
+    label(ctx, k, 112, 340 + i * 29, 17.5, '#cfe8ff', 'left', 600);
+    label(ctx, v, 532, 340 + i * 29, 17.5, '#ffffff', 'right');
   });
-  label(ctx, 'ENTER fly again · 1–3 pick a course · T title', 640, 532, 17, '#ffb042');
+  label(ctx, 'ENTER fly again · 1–3 pick a course · T title', 322, 548, 16, '#ffb042');
 }
 
 export function drawLoss(ctx, game) {

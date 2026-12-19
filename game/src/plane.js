@@ -29,13 +29,17 @@ export function drawContrail(ctx, cam, project, trail) {
 
 // Draw the aircraft centred near (cx, cy); scale 1 spans about 560 px wingtip
 // to wingtip so it fills the lower frame like a real chase view.
-export function drawPlane(ctx, plane, time, cx = 640, cy = 565, scale = 1) {
+export function drawPlane(ctx, plane, time, cx = 640, cy = 565, scale = 1, yaw = 0.5) {
   const bank = plane.roll;
   const pitchSquash = 1 - plane.pitch * 0.22;
   ctx.save();
   ctx.translate(cx + bank * 46, cy + Math.sin(time * 2.1) * 3 - plane.pitch * 26);
   ctx.rotate(bank * 0.82);
+  // 3/4 chase view: shear + asymmetric wings so the airframe reads in 3D,
+  // nose swung toward the target instead of a flat top-down silhouette.
+  ctx.transform(1, 0, yaw * 0.16, 1, 0, 0);
   ctx.scale(scale, scale * pitchSquash);
+  const wingScale = (side) => 1 - side * yaw * 0.30;
 
   // Soft shadow blob far below is skipped in chase view; instead a warm
   // rim-light under the airframe sells the sunrise.
@@ -47,7 +51,7 @@ export function drawPlane(ctx, plane, time, cx = 640, cy = 565, scale = 1) {
 
   const wing = (side) => {
     // Main wing: tapered, cream with a coral tip and a teal stripe.
-    const tipX = side * 282, tipY = -34 - Math.abs(bank) * side * bank * 26;
+    const tipX = side * 282 * wingScale(side), tipY = -34 - Math.abs(bank) * side * bank * 26 - side * yaw * 16;
     ctx.beginPath();
     ctx.moveTo(side * 26, 6);
     ctx.quadraticCurveTo(side * 150, -16, tipX, tipY);
@@ -251,11 +255,18 @@ export function drawPlane(ctx, plane, time, cx = 640, cy = 565, scale = 1) {
 
 // Splash rings and a tilted, ditched aircraft for the loss scene.
 export function drawDitched(ctx, plane, time) {
-  for (let i = 0; i < 4; i++) {
-    const r = 120 + i * 95 + Math.sin(time * 1.6 - i) * 9;
-    ctx.beginPath(); ctx.ellipse(640, 648, r, r * 0.24, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(235,250,255,${0.55 - i * 0.11})`;
-    ctx.lineWidth = 5 - i * 0.8; ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const r = 150 + i * 118 + Math.sin(time * 1.6 - i) * 11;
+    ctx.beginPath(); ctx.ellipse(640, 652, r, r * 0.24, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(235,250,255,${0.62 - i * 0.09})`;
+    ctx.lineWidth = 7 - i * 0.9; ctx.stroke();
+  }
+  // Foam crown where the hull met the lagoon.
+  for (let i = 0; i < 34; i++) {
+    const a = i * 2.39, r = 90 + (i % 9) * 42;
+    ctx.beginPath();
+    ctx.ellipse(640 + Math.cos(a) * r, 652 + Math.sin(a) * r * 0.22, 16 + (i % 4) * 7, 5.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(240,252,255,0.55)'; ctx.fill();
   }
   const saved = { ...plane, roll: 0.42, pitch: -0.18, throttle: 0 };
   drawPlane(ctx, saved, time, 640, 600, 0.92);

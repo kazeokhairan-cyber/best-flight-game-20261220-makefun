@@ -26,6 +26,9 @@ Ember Squall (14 tight rings in gusting crosswind at dusk). Centred ring
 passes build a combo and bullseyes; flying too slowly stalls the wing;
 boosting everywhere empties the tank and turns you into a glider. The
 sortie only counts once you land — slowly, gently, after the last ring.
+Ride the cyan **thermal columns** beside some rings for free lift, grab
+the **golden stars** strung between rings (+150 each), clip a ring edge
+for a **near-miss bonus**, and heed the gust warnings on windy sorties.
 
 Everything is original vector art and procedural WebAudio (engine,
 slipstream, chimes) drawn and synthesised in code: no images, no audio

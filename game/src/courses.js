@@ -108,7 +108,21 @@ export function buildCourse(course) {
   for (let i = 0; i < 14; i++) {
     boats.push({ x: (rnd() - 0.5) * 7000, z: -rnd() * depth, dir: rnd() * Math.PI * 2, seed: rnd() });
   }
-  return { rings, islands, clouds, boats, runway, depth };
+  // Thermal updraft columns beside some rings: ride one for free lift.
+  const thermals = rings.filter((_, i) => i % 3 === 1).map((r, i) => ({
+    x: r.x + (i % 2 ? -300 : 300), z: r.z + 140, r: 165, lift: 21,
+  }));
+  // Golden stars strung between rings, offset from the racing line.
+  const stars = [];
+  let sx = 0, sz = 0, sy = 340;
+  rings.forEach((r, i) => {
+    stars.push({
+      x: (sx + r.x) / 2 + (i % 2 ? 150 : -150), z: (sz + r.z) / 2,
+      y: (sy + r.y) / 2 + 26, taken: false,
+    });
+    sx = r.x; sz = r.z; sy = r.y;
+  });
+  return { rings, islands, clouds, boats, runway, depth, thermals, stars };
 }
 
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }

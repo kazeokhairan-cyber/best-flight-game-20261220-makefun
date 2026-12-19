@@ -38,6 +38,9 @@ const game = {
   target: null,
   windLabel: 'WIND CALM',
   stars: 1,
+  starsCollected: 0,
+  inThermal: false,
+  gustWarn: '',
   landingGrade: '',
   lossReason: '',
   courseCards: [],
@@ -60,6 +63,9 @@ function loadCourse(index, screen = 'title') {
   game.nextRing = 0;
   game.score = 0;
   game.combo = 0;
+  game.starsCollected = 0;
+  game.inThermal = false;
+  game.gustWarn = '';
   game.bullseyes = 0;
   game.fuel = game.course.fuel;
   game.time = 0;
@@ -141,6 +147,7 @@ function updateFlight(dt) {
   // Banked flight turns; gusts shove the airframe on the windy courses.
   p.heading += Math.sin(p.roll) * 0.62 * authority * dt;
   const gust = course.wind ? Math.sin(game.time * 0.7) * course.wind + Math.sin(game.time * 1.9) * course.wind * 0.4 : 0;
+  game.gustWarn = Math.abs(gust) > 7 ? `⚠ GUST ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt` : '';
   game.windLabel = course.wind
     ? `WIND ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt`
     : 'WIND CALM';
@@ -148,7 +155,20 @@ function updateFlight(dt) {
   const forward = p.speed / 2.3; // arcade-scaled km/h to m/s
   p.x += Math.sin(p.heading) * forward * dt + gust * dt * 0.55;
   p.z -= Math.cos(p.heading) * forward * dt;
-  p.vy = Math.sin(p.pitch) * forward * 0.62 - (stalled ? 26 : 0) - Math.max(0, 96 - p.speed) * 0.1;
+  // Thermal columns: free lift while inside one, no fuel burned for it.
+  const thermal = (game.world.thermals || []).find(th => Math.hypot(p.x - th.x, p.z - th.z) < th.r && p.y < 620);
+  if (thermal && !game.inThermal) { say('THERMAL! FREE LIFT ↑', '#8cdcff'); game.score += 25; }
+  game.inThermal = Boolean(thermal);
+  p.vy = Math.sin(p.pitch) * forward * 0.62 - (stalled ? 26 : 0) - Math.max(0, 96 - p.speed) * 0.1
+    + (thermal ? thermal.lift : 0);
+  // Golden stars between the rings.
+  for (const st of game.world.stars || []) {
+    if (!st.taken && Math.hypot(p.x - st.x, p.y - st.y, p.z - st.z) < 78) {
+      st.taken = true; game.starsCollected++; game.score += 150;
+      say(`★ STAR! +150  (${game.starsCollected}/${game.world.stars.length})`, '#ffd23e');
+      audio.ringChime(true);
+    }
+  }
   p.y = clamp(p.y + p.vy * dt, 0, 920);
   if (p.y >= 918) say('SERVICE CEILING — EASE THE NOSE DOWN', '#8cdcff');
 
@@ -181,7 +201,8 @@ function checkRing() {
   ring.centre = centre;
   game.nextRing++;
   game.combo = centre > 0.45 ? game.combo + 1 : 0;
-  const gained = Math.round(100 + centre * 250 + game.combo * 40);
+  const nearMiss = centre < 0.22;
+  const gained = Math.round(100 + centre * 250 + game.combo * 40) + (nearMiss ? 75 : 0);
   game.score += gained;
   if (centre > 0.72) {
     game.bullseyes++;
@@ -189,6 +210,9 @@ function checkRing() {
     audio.ringChime(true);
   } else if (centre > 0.4) {
     say(`RING ${game.nextRing} CLEAN +${gained}`, '#a8ffc8');
+    audio.ringChime(false);
+  } else if (nearMiss) {
+    say(`NEAR-MISS BONUS! +${gained}`, '#ffb27a');
     audio.ringChime(false);
   } else {
     say(`RING ${game.nextRing} CLIPPED +${gained}`, '#ffe9a8');
@@ -228,6 +252,7 @@ function checkGround() {
       return;
     }
     if (p.vy < -34) return lose('You arrived like a dropped piano. The runway crew applauded, then winced.');
+    p.y = runway.y; p.vy = 0;
     game.finishTime = game.time;
     game.landingGrade = p.speed < 128 && p.vy > -13 ? 'Silk-smooth ★' : p.speed < 165 ? 'Firm and tidy' : 'Bouncy but home';
     const timeBonus = Math.max(0, Math.round((game.course.par - game.time) * 6));
@@ -271,8 +296,22 @@ function render() {
     drawDitched(ctx, game.plane, game.time);
   } else if (game.screen === 'loss') {
     drawDitched(ctx, game.plane, 3.2);
+  } else if (game.screen === 'win') {
+    drawPlane(ctx, game.plane, game.time, 918, 596, 0.94, 0.42);
+  } else if (game.screen === 'title') {
+    drawPlane(ctx, game.plane, game.time, 640, 560, 0.92, 0.35);
   } else {
-    drawPlane(ctx, game.plane, game.time);
+    // Over-the-shoulder chase: aircraft low-left, target ring whole ahead.
+    if (game.plane.speed > 175) {
+      ctx.strokeStyle = 'rgba(255,246,230,0.4)'; ctx.lineCap = 'round';
+      for (let i = 0; i < 14; i++) {
+        const sx = (i * 211 + Math.floor(game.time * 900)) % 1280;
+        const sy = 120 + (i * 67) % 480;
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 54 + (i % 4) * 16, sy + 7); ctx.stroke();
+      }
+    }
+    drawPlane(ctx, game.plane, game.time, 478, 588, 1.04, 0.55);
   }
   if (game.screen === 'flying') drawHud(ctx, game);
   else if (game.screen === 'title') drawTitle(ctx, game);
@@ -383,11 +422,24 @@ function stageShot(kind) {
     game.world.rings[0].passed = true;
     game.world.rings[1].passed = true;
     game.nextRing = 2;
-    game.plane.x = ring.x - Math.sin(ring.dir) * 560;
-    game.plane.z = ring.z + Math.cos(ring.dir) * 560;
-    game.plane.y = ring.y + 6;
-    game.plane.heading = ring.dir;
-    game.plane.roll = 0.18;
+    // Low-left of the ring line so the whole ring sits above the nose.
+    game.plane.x = ring.x - Math.sin(ring.dir) * 640 - Math.cos(ring.dir) * 105;
+    game.plane.z = ring.z + Math.cos(ring.dir) * 640 - Math.sin(ring.dir) * 105;
+    game.plane.y = ring.y - 42;
+    game.plane.heading = ring.dir + 0.1;
+    game.plane.roll = 0.24;
+    game.starsCollected = 2;
+    game.world.stars[0].taken = true; game.world.stars[1].taken = true;
+    game.inThermal = true;
+
+    // Seed a contrail ribbon behind the aircraft.
+    for (let i = 0; i < 26; i++) {
+      game.trail.push({
+        x: game.plane.x - Math.sin(ring.dir) * i * 17 + Math.sin(i * 0.7) * 7,
+        y: game.plane.y - i * 1.6, z: game.plane.z + Math.cos(ring.dir) * i * 17,
+        life: 1 - i / 30,
+      });
+    }
     game.plane.pitch = 0.06;
     game.plane.speed = 196;
     game.plane.throttle = 0.78;
@@ -406,13 +458,15 @@ function stageShot(kind) {
     const runway = game.world.runway;
     game.world.rings.forEach(r => { r.passed = true; });
     game.nextRing = game.world.rings.length;
-    game.plane.x = runway.x - Math.sin(runway.dir) * 980;
-    game.plane.z = runway.z + Math.cos(runway.dir) * 980;
-    game.plane.y = runway.y + 128;
+    game.plane.x = runway.x - Math.sin(runway.dir) * 240;
+    game.plane.z = runway.z + Math.cos(runway.dir) * 240;
+    game.plane.y = runway.y;
+    game.plane.vy = 0;
     game.plane.heading = runway.dir;
-    game.plane.roll = 0.05;
-    game.plane.speed = 118;
-    game.plane.throttle = 0.3;
+    game.plane.roll = 0.02;
+    game.plane.speed = 0;
+    game.plane.throttle = 0;
+    game.starsCollected = 5;
     game.score = 3280;
     game.bullseyes = 4;
     game.fuel = 41;
