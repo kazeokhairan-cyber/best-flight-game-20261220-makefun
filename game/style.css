@@ -1,0 +1,21 @@
+/* Dawnwing Archipelago page shell: the canvas is the whole game. */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; min-height: 100%; background: #10182e; }
+body {
+  display: grid; place-items: center; min-height: 100vh; overflow: hidden;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+  background:
+    radial-gradient(1100px 520px at 50% -10%, #31457c 0%, rgba(49,69,124,0) 60%),
+    linear-gradient(180deg, #0d1428 0%, #16203f 55%, #0a1020 100%);
+}
+#stage { position: relative; width: min(100vw, calc(100vh * 1.6)); aspect-ratio: 1280 / 800; }
+#sky {
+  display: block; width: 100%; height: 100%; border-radius: 6px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,205,140,.18);
+  cursor: crosshair; touch-action: none;
+}
+#vignette {
+  position: absolute; inset: 0; pointer-events: none; border-radius: 6px;
+  box-shadow: inset 0 0 130px rgba(10,14,34,.38);
+}
+</style>
