@@ -6,7 +6,9 @@ export const COURSES = [
   {
     id: 'dawn', name: '1 · Dawn Run', blurb: '8 wide rings, gentle turns, a short hop home.',
     rings: 8, ringRadius: 95, spacing: 980, swing: 520, climb: 70,
-    fuel: 100, wind: 0, seed: 1207, par: 135,
+    // Par tuned after autopilot playtests: a clean boosted run lands near 2:20,
+    // so 150s keeps three stars challenging without demanding perfection.
+    fuel: 100, wind: 0, seed: 1207, par: 150,
     sky: ['#2c3e70', '#7d6aa8', '#e88ca0', '#ffc98a'], sea: ['#2e6f9e', '#173f63'],
     sun: '#ffd9a0', fog: 'rgba(255,190,150,',
   },
@@ -20,7 +22,9 @@ export const COURSES = [
   {
     id: 'ember', name: '3 · Ember Squall', blurb: '14 tight rings, gusting crosswind, dusk closing in.',
     rings: 14, ringRadius: 62, spacing: 900, swing: 980, climb: 165,
-    fuel: 90, wind: 11, seed: 9021, par: 235,
+    // Extra fuel here offsets the gusting crosswind, which forces longer
+    // correction arcs between the tight rings on this dusk course.
+    fuel: 96, wind: 11, seed: 9021, par: 235,
     sky: ['#241f4e', '#5c3a72', '#c85a6e', '#ffab6b'], sea: ['#27557e', '#102c4c'],
     sun: '#ffb27a', fog: 'rgba(255,160,130,',
   },
