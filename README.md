@@ -1,8 +1,8 @@
 # Dawnwing Archipelago
 
-[![make.fun · best-flight-game-20261219-1200](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
-[![rank](https://make.fun/badge/best-flight-game-20261219-1200/kazeokhairan-cyber/best-flight-game-makefun/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
-[![reward](https://make.fun/badge/best-flight-game-20261219-1200/kazeokhairan-cyber/best-flight-game-makefun/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
+[![make.fun · best-flight-game-20261220-1200](https://make.fun/badge/best-flight-game-20261220-1200.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
+[![rank](https://make.fun/badge/best-flight-game-20261220-1200/kazeokhairan-cyber/best-flight-game-20261220-makefun/rank.svg)](https://make.fun/bounty/best-flight-game-20261220-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
+[![reward](https://make.fun/badge/best-flight-game-20261220-1200/kazeokhairan-cyber/best-flight-game-20261220-makefun/reward.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
 
 A sunrise ring-run flight game for the browser. Pilot the Dawnwing, a
 cream-and-coral propeller plane, over a painted island chain at dawn:
@@ -19,6 +19,8 @@ http, not `file://`), e.g. `npx serve game` or `python3 -m http.server -d game`.
 - **↑ / ↓** — pitch · **← / →** or **A / D** — bank (banked flight turns)
 - **Mouse** — point where you want the nose to go
 - **Shift** — boost (drinks fuel) · **Space** — air brake
+- **F** or **click** — drop a parachute supply crate onto the red lantern pads (+400, bullseye +600)
+- **C** — chase / cockpit camera
 - **P** pause · **R** restart · **M** mute · **T** title
 
 Three sorties: Dawn Run (8 wide rings), Island Chain (12 rings), and
@@ -26,7 +28,7 @@ Ember Squall (14 tight rings in gusting crosswind at dusk). Centred ring
 passes build a combo and bullseyes; flying too slowly stalls the wing;
 boosting everywhere empties the tank and turns you into a glider. The
 sortie only counts once you land — slowly, gently, after the last ring.
-Ride the cyan **thermal columns** beside some rings for free lift, grab
+Thread the rings, then **drop supply crates** on the lantern-lit island pads beside the route — the crate keeps your velocity, drifts with the gust, and scores by distance from the pad centre. Ride the cyan **thermal columns** beside some rings for free lift, grab
 the **golden stars** strung between rings (+150 each), clip a ring edge
 for a **near-miss bonus**, and heed the gust warnings on windy sorties.
 

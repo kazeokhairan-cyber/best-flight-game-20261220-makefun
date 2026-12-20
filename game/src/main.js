@@ -5,7 +5,7 @@
 import { COURSES, buildCourse, clamp, lerp, terrainHeight } from './courses.js';
 import { drawWorld, project } from './world.js';
 import { drawPlane, drawDitched, makeContrail, updateContrail, drawContrail } from './plane.js';
-import { drawHud, drawTitle, drawWin, drawLoss } from './hud.js';
+import { drawHud, drawTitle, drawWin, drawLoss, drawCockpit } from './hud.js';
 import { FlightAudio } from './audio.js';
 
 const canvas = document.getElementById('sky');
@@ -49,6 +49,10 @@ const game = {
   courseCards: [],
   shot: null,
   stallBeep: 0,
+  crates: [],
+  cargoLeft: 0,
+  deliveries: 0,
+  camera: 'chase',
 };
 
 function freshPlane() {
@@ -81,6 +85,9 @@ function loadCourse(index, screen = 'title') {
   game.warning = '';
   game.paused = false;
   game.trail = makeContrail();
+  game.crates = [];
+  game.cargoLeft = (game.world.pads || []).length + 1;
+  game.deliveries = 0;
   game.screen = screen;
   updateTarget();
 }
@@ -193,8 +200,64 @@ function updateFlight(dt) {
   updateContrail(game.trail, p, dt);
   audio.update(p.throttle, p.speed, true);
 
+  updateCrates(dt);
   checkRing();
   checkGround();
+}
+
+// --- supply drops ---------------------------------------------------------
+// F (or a click) releases a parachute crate. It keeps the aircraft's
+// velocity, sheds it to drag, drifts with the gust, and scores by how
+// close to a lantern pad's centre it settles.
+function dropCargo() {
+  if (game.screen !== 'flying' || game.cargoLeft <= 0) {
+    if (game.screen === 'flying') say('CARGO BAY EMPTY', '#ff9d8a');
+    return;
+  }
+  const p = game.plane;
+  game.cargoLeft--;
+  game.crates.push({
+    x: p.x, y: p.y - 14, z: p.z,
+    vx: Math.sin(p.heading) * p.speed / 2.3, vz: -Math.cos(p.heading) * p.speed / 2.3,
+    vy: p.vy * 0.4, seed: game.time * 7 + game.cargoLeft,
+  });
+  say(`SUPPLY AWAY!  📦 ${game.cargoLeft} LEFT`, '#a8ffc8');
+  audio.click();
+}
+
+function updateCrates(dt) {
+  for (const c of game.crates) {
+    if (c.landed) continue;
+    c.vy = Math.max(c.vy - 55 * dt, -30); // canopy opens, descent steadies
+    const drag = Math.exp(-dt * 0.5);
+    c.vx = c.vx * drag + game.gustKt * dt * 0.9;
+    c.vz *= drag;
+    c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt;
+    const ground = Math.max(4, terrainHeight(game.world.islands, c.x, c.z) + 4);
+    if (c.y <= ground) {
+      c.y = ground; c.landed = true;
+      let best = null, bestD = 1e9;
+      for (const pad of game.world.pads || []) {
+        const d = Math.hypot(c.x - pad.x, c.z - pad.z);
+        if (d < bestD) { bestD = d; best = pad; }
+      }
+      if (best && bestD < 38) {
+        best.hit = true; game.deliveries++; game.score += 600;
+        say(`🎯 BULLSEYE DROP AT ${best.name.toUpperCase()}! +600`, '#6ee6a0');
+        audio.ringChime(true);
+      } else if (best && bestD < best.r) {
+        best.hit = true; game.deliveries++; game.score += 400;
+        say(`📦 DELIVERED TO ${best.name.toUpperCase()}! +400`, '#a8ffc8');
+        audio.ringChime(false);
+      } else if (best && bestD < best.r * 2.1) {
+        game.score += 150;
+        say(`📦 CLOSE — ${Math.round(bestD)} m FROM ${best.name.toUpperCase()} +150`, '#ffe9a8');
+      } else {
+        say('📦 CRATE LOST TO THE LAGOON', '#ff9d8a');
+        audio.splash();
+      }
+    }
+  }
 }
 
 function checkRing() {
@@ -320,7 +383,8 @@ function render() {
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 54 + (i % 4) * 16, sy + 7); ctx.stroke();
       }
     }
-    drawPlane(ctx, game.plane, game.time, 428, 606, 0.90, 0.62);
+    if (game.camera === 'cockpit') drawCockpit(ctx, game);
+    else drawPlane(ctx, game.plane, game.time, 428, 606, 0.90, 0.62);
   }
   if (game.screen === 'flying') drawHud(ctx, game);
   else if (game.screen === 'title') drawTitle(ctx, game);
@@ -369,6 +433,11 @@ window.addEventListener('keydown', (event) => {
     if (event.code === 'ArrowRight') loadCourse((game.courseIndex + 1) % 3);
   } else if (game.screen === 'flying') {
     if (event.code === 'KeyP') game.paused = !game.paused;
+    if (event.code === 'KeyF') dropCargo();
+    if (event.code === 'KeyC') {
+      game.camera = game.camera === 'cockpit' ? 'chase' : 'cockpit';
+      say(game.camera === 'cockpit' ? 'COCKPIT VIEW' : 'CHASE VIEW', '#8cdcff');
+    }
     if (event.code === 'KeyR') startFlight();
     if (event.code === 'KeyT') loadCourse(game.courseIndex);
   } else if (game.screen === 'win' || game.screen === 'loss') {
@@ -401,6 +470,8 @@ canvas.addEventListener('pointerdown', (event) => {
     const card = game.courseCards.find(c => pt.x >= c.x && pt.x <= c.x + c.w && pt.y >= c.y && pt.y <= c.y + c.h);
     if (card) { game.courseIndex = card.index; startFlight(); }
     else startFlight();
+  } else if (game.screen === 'flying') {
+    dropCargo();
   } else if (game.screen === 'win' || game.screen === 'loss') {
     startFlight();
   }
@@ -427,10 +498,9 @@ function stageShot(kind) {
   }
   if (kind === 'cover') {
     loadCourse(0, 'flying');
-    const ring = game.world.rings[2];
-    game.world.rings[0].passed = true;
-    game.world.rings[1].passed = true;
-    game.nextRing = 2;
+    const ring = game.world.rings[3];
+    game.world.rings.forEach((r, i) => { r.passed = i < 3; });
+    game.nextRing = 3;
     // Close and low-left of the ring line: one giant ring dead ahead,
     // the aircraft banked beneath it, islands and sea below.
     game.plane.x = ring.x - Math.sin(ring.dir) * 430 - Math.cos(ring.dir) * 58;
@@ -455,11 +525,20 @@ function stageShot(kind) {
     game.plane.speed = 196;
     game.plane.throttle = 0.78;
     game.plane.vy = 7;
-    game.score = 1240;
+    game.score = 2140;
     game.combo = 2;
     game.fuel = 74;
-    game.time = 38;
-    say('THREAD THE RING!', '#ffe9a8');
+    game.time = 52;
+    // A supply crate under canopy, sinking toward its lantern pad.
+    // Just released: big striped canopy beside the aircraft, pad ahead-left.
+    game.crates.push({
+      x: game.plane.x + Math.sin(ring.dir) * 230 + Math.cos(ring.dir) * 205,
+      y: game.plane.y - 62,
+      z: game.plane.z - Math.cos(ring.dir) * 230 + Math.sin(ring.dir) * 205,
+      vx: 8, vz: -6, vy: -30, seed: 3.1 });
+    game.cargoLeft = 3; game.deliveries = 1;
+    if (game.world.pads[0]) game.world.pads[0].hit = true;
+    say('THREAD THE RING — DROP WITH F!', '#ffe9a8');
     game.messageT = 2;
     updateTarget();
     return;
@@ -485,6 +564,29 @@ function stageShot(kind) {
     game.finishTime = 124;
     game.stars = 3;
     game.landingGrade = 'Silk-smooth ★';
+    updateTarget();
+    return;
+  }
+  if (kind === 'cockpit') {
+    loadCourse(1, 'flying');
+    const ring = game.world.rings[5];
+    game.world.rings.forEach((r, i) => { r.passed = i < 5; });
+    game.nextRing = 5;
+    game.plane.x = ring.x - Math.sin(ring.dir) * 660 - Math.cos(ring.dir) * 70;
+    game.plane.z = ring.z + Math.cos(ring.dir) * 660 - Math.sin(ring.dir) * 70;
+    game.plane.y = ring.y - 12;
+    game.plane.heading = ring.dir + 0.04;
+    game.plane.roll = 0.18;
+    game.plane.pitch = 0.04;
+    game.plane.speed = 212;
+    game.plane.throttle = 0.84;
+    game.plane.vy = 5;
+    game.score = 3420; game.combo = 3; game.starsCollected = 4;
+    game.fuel = 63; game.boostCharge = 66; game.time = 88;
+    game.cargoLeft = 4; game.deliveries = 2;
+    game.camera = 'cockpit';
+    say('COCKPIT VIEW — C TO SWITCH', '#8cdcff');
+    game.messageT = 2;
     updateTarget();
     return;
   }
@@ -542,6 +644,6 @@ if (shotKind) stageShot(shotKind);
 else loadCourse(0, 'title');
 
 // Small handle for automated playtests; harmless in normal play.
-window.__dawnwing = { game, startFlight, loadCourse, updateFlight };
+window.__dawnwing = { game, startFlight, loadCourse, updateFlight, dropCargo };
 
 requestAnimationFrame(frame);

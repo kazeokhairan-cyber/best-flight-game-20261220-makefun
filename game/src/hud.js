@@ -231,7 +231,7 @@ export function drawHud(ctx, game) {
   drawMinimap(ctx, game);
 
   // Mission block, top left: game name + the one number that matters.
-  panel(ctx, 16, 16, 292, 158, 0.78);
+  panel(ctx, 16, 16, 292, 186, 0.78);
   label(ctx, 'DAWNWING', 36, 42, 27, '#ffd9a0', 'left');
   label(ctx, formatTime(game.time), 288, 42, 20, '#fff3da', 'right');
   const mission = game.nextRing >= game.world.rings.length
@@ -240,11 +240,15 @@ export function drawHud(ctx, game) {
   label(ctx, `SCORE ${String(game.score).padStart(5, '0')}`, 36, 120, 18, '#8cdcff', 'left');
   label(ctx, `★ ${game.starsCollected || 0}/${(game.world.stars || []).length}`, 288, 120, 19, '#ffd23e', 'right');
   if (game.combo > 1) label(ctx, `COMBO ×${game.combo} · centre pass = BOOST`, 36, 148, 15.5, '#ffb042', 'left');
+  label(ctx, `📦 CARGO ${game.cargoLeft || 0} · F DROP · ✓ ${game.deliveries || 0} DELIVERED`, 36, 174, 15.5, '#a8ffc8', 'left');
 
   if (game.screen === 'flying') drawTargetArrow(ctx, game);
 
   // Lit instrument cluster: speed / attitude / altitude, big enough to
-  // read when the whole frame is shrunk to a contact sheet.
+  // read when the whole frame is shrunk to a contact sheet. In cockpit
+  // view the dash carries these gauges instead.
+  if (game.camera === 'cockpit') { /* dash gauges drawn by drawCockpit */ }
+  else {
   panel(ctx, 16, 618, 452, 168, 0.84);
   gauge(ctx, 102, 706, 62, 'SPEED km/h', String(Math.round(plane.speed)), plane.speed / 300, '#5fd4ff', 10);
   artificialHorizon(ctx, plane, 242, 706, 56);
@@ -258,6 +262,7 @@ export function drawHud(ctx, game) {
     'FUEL', `${Math.max(0, Math.round(game.fuel))}%`);
   bar(ctx, 838, 754, 400, (game.boostCharge || 0) / 100, '#5fd4ff',
     'BOOST · SHIFT', `${Math.round(game.boostCharge || 0)}%`);
+  }
 
   if (game.screen !== 'flying') return;
   // Centre reticle the pilot aims through the rings with.
@@ -347,7 +352,7 @@ export function drawTitle(ctx, game) {
   panel(ctx, 268, 632, 744, 132, 0.8);
   label(ctx, 'HOW TO FLY', 640, 656, 16, '#ffb042');
   label(ctx, 'W / S throttle      ↑ ↓ pitch      ← → or A / D bank      SHIFT boost      SPACE brake', 640, 686, 16, '#ffffff');
-  label(ctx, 'Mouse steers too — point where you want the nose.  M mute · P pause', 640, 714, 15.5, '#cfe8ff');
+  label(ctx, 'F / click drop supply crate on the red pads · C cockpit view · mouse steers · M mute · P pause', 640, 714, 15.5, '#cfe8ff');
   const pulse = 0.72 + Math.sin(game.time * 3.4) * 0.28;
   ctx.globalAlpha = pulse;
   label(ctx, '▶  PRESS ENTER OR CLICK A COURSE TO TAKE OFF', 640, 744, 19, '#6ee6a0');
@@ -389,14 +394,15 @@ export function drawWin(ctx, game) {
     ['Rings threaded', `${game.world.rings.length} / ${game.world.rings.length}`],
     ['Bullseyes', String(game.bullseyes)],
     ['Stars collected', `${game.starsCollected || 0} / ${(game.world.stars || []).length}`],
+    ['Supply drops delivered', `${game.deliveries || 0} / ${(game.world.pads || []).length}`],
     ['Flight time', `${formatTime(game.finishTime)}  (par ${formatTime(game.course.par)})`],
     ['Fuel remaining', `${Math.max(0, Math.round(game.fuel))}%`],
     ['FINAL SCORE', String(game.score)],
   ];
   rows.forEach(([k, v], i) => {
     const big = i === rows.length - 1;
-    label(ctx, k, 96, 352 + i * 36, big ? 24 : 20, big ? '#ffd9a0' : '#cfe8ff', 'left', 700);
-    label(ctx, v, 568, 352 + i * 36, big ? 30 : 21, '#ffffff', 'right');
+    label(ctx, k, 96, 338 + i * 33, big ? 24 : 20, big ? '#ffd9a0' : '#cfe8ff', 'left', 700);
+    label(ctx, v, 568, 338 + i * 33, big ? 30 : 21, '#ffffff', 'right');
   });
   label(ctx, 'ENTER fly again · 1–3 pick a course · T title', 332, 576, 17, '#ffb042');
 }
@@ -419,4 +425,60 @@ export function drawLoss(ctx, game) {
   });
   label(ctx, 'The pilot is fine and already asking for another plane.', 640, 492, 16, '#8cdcff');
   label(ctx, 'ENTER retry this course · T title', 640, 532, 18, '#ffb042');
+}
+
+// First-person cockpit: canopy frame, cowling and spinning prop over the
+// same lit gauges, so the C key gives a genuinely different seat.
+export function drawCockpit(ctx, game) {
+  const plane = game.plane;
+  const roll = plane.roll * 0.55;
+  ctx.save();
+  ctx.translate(640, 430); ctx.rotate(roll); ctx.translate(-640, -430);
+  // Propeller blur disc ahead of the cowling.
+  const prop = ctx.createRadialGradient(640, 452, 30, 640, 452, 235);
+  prop.addColorStop(0, 'rgba(30,34,52,0.10)');
+  prop.addColorStop(0.82, 'rgba(30,34,52,0.16)');
+  prop.addColorStop(0.97, 'rgba(240,220,190,0.30)');
+  prop.addColorStop(1, 'rgba(240,220,190,0)');
+  ctx.fillStyle = prop;
+  ctx.beginPath(); ctx.arc(640, 452, 235, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,170,0.35)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(640, 452, 228, 0, Math.PI * 2); ctx.stroke();
+  // Cowling nose sweeping up from the dash.
+  const nose = ctx.createLinearGradient(0, 470, 0, 660);
+  nose.addColorStop(0, '#c8452c'); nose.addColorStop(0.5, '#a83a26'); nose.addColorStop(1, '#7c2a1c');
+  ctx.beginPath();
+  ctx.moveTo(492, 660);
+  ctx.quadraticCurveTo(548, 512, 640, 498);
+  ctx.quadraticCurveTo(732, 512, 788, 660);
+  ctx.closePath(); ctx.fillStyle = nose; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(606, 660); ctx.quadraticCurveTo(622, 528, 640, 506);
+  ctx.quadraticCurveTo(658, 528, 674, 660); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,220,170,0.35)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(640, 452, 30, 0, Math.PI * 2);
+  ctx.fillStyle = '#2c3550'; ctx.fill();
+  ctx.beginPath(); ctx.arc(640, 452, 13, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffb042'; ctx.fill();
+  ctx.restore();
+  // Canopy pillars and glareshield, fixed to the seat.
+  ctx.fillStyle = 'rgba(18,24,44,0.92)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(150, 0); ctx.lineTo(64, 800); ctx.lineTo(0, 800); ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(1280, 0); ctx.lineTo(1130, 0); ctx.lineTo(1216, 800); ctx.lineTo(1280, 800); ctx.closePath(); ctx.fill();
+  ctx.fillRect(0, 0, 1280, 26);
+  const dash = ctx.createLinearGradient(0, 596, 0, 800);
+  dash.addColorStop(0, '#232f52'); dash.addColorStop(1, '#111a30');
+  ctx.beginPath();
+  ctx.moveTo(40, 800); ctx.lineTo(120, 640);
+  ctx.quadraticCurveTo(640, 578, 1160, 640);
+  ctx.lineTo(1240, 800); ctx.closePath();
+  ctx.fillStyle = dash; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,205,140,0.5)'; ctx.lineWidth = 2.4; ctx.stroke();
+  gauge(ctx, 452, 706, 56, 'SPEED km/h', String(Math.round(plane.speed)), plane.speed / 300, '#5fd4ff', 10);
+  artificialHorizon(ctx, plane, 640, 700, 52);
+  gauge(ctx, 828, 706, 56, 'ALTITUDE m', String(Math.max(0, Math.round(plane.y - 26))),
+    Math.max(0, plane.y - 26) / 800, '#ffb042', 8);
+  label(ctx, `📦 CARGO ${game.cargoLeft || 0} · F DROP`, 640, 786, 17, '#a8ffc8');
 }

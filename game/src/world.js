@@ -79,6 +79,20 @@ export function drawSkyAndSea(ctx, cam, course, plane, time) {
   ctx.beginPath(); ctx.arc(sunX, sunY, 40, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 3; ctx.stroke();
 
+  // Distant island ridges on the horizon, parallaxing with heading so the
+  // world feels kilometres deep instead of ending at the sea line.
+  for (const [par, amp, col] of [[0.35, 46, 'rgba(74,64,110,0.55)'], [0.6, 30, 'rgba(52,72,96,0.65)']]) {
+    ctx.beginPath();
+    ctx.moveTo(-40, cam.horizon + 4);
+    for (let sx = -40; sx <= VIEW.w + 40; sx += 40) {
+      const a = plane.heading * par + sx * 0.0016;
+      const hgt = amp * (0.35 + 0.65 * Math.abs(Math.sin(a * 3.1) * Math.sin(a * 7.3 + 1.7)));
+      ctx.lineTo(sx, cam.horizon + 4 - hgt + Math.tan(cam.roll) * (sx - VIEW.cx));
+    }
+    ctx.lineTo(VIEW.w + 40, cam.horizon + 6);
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  }
+
   // Sea below the horizon with a glitter path under the sun.
   const sea = ctx.createLinearGradient(0, cam.horizon, 0, VIEW.h);
   sea.addColorStop(0, course.sea[0]);
@@ -152,12 +166,61 @@ function drawIsland(ctx, cam, isle, course) {
     ctx.lineWidth = clamp(9 * centre.s, 1, 7);
     ctx.stroke();
   }
+  // Turquoise shallows and a soft cast shadow give the island volume.
+  const shallow = islandOutline(cam, isle, 1.24, 0);
+  if (shallow) poly(ctx, shallow, 'rgba(64,196,196,0.30)');
+  const shadow = islandOutline(cam, isle, 1.02, 0);
+  if (shadow) poly(ctx, shadow.map(q => ({ x: q.x + 26 * centre.s + 4, y: q.y + 10 * centre.s + 2 })),
+    'rgba(8,30,54,0.35)');
   const sand = islandOutline(cam, isle, 1.0, 2);
-  if (sand) poly(ctx, sand, '#e8cf9a');
+  if (sand) {
+    // Cliff skirt: the beach outline extruded down to the waterline.
+    const drop = clamp(26 * centre.s, 1.5, 22);
+    for (let i = 0; i < sand.length; i++) {
+      const a = sand[i], b = sand[(i + 1) % sand.length];
+      poly(ctx, [a, b, { x: b.x, y: b.y + drop }, { x: a.x, y: a.y + drop }],
+        i % 2 ? '#9a7a52' : '#84663f');
+    }
+    poly(ctx, sand, '#e8cf9a');
+  }
   const grass = islandOutline(cam, isle, 0.86, 7);
-  if (grass) poly(ctx, grass, isle.hue > 0.5 ? '#4d8f57' : '#3f7d4e');
-  const scrub = islandOutline(cam, isle, 0.62, 14);
-  if (scrub) poly(ctx, scrub, '#356b43');
+  if (grass) poly(ctx, grass, isle.hue > 0.5 ? '#55a05e' : '#448550');
+  const terrace = islandOutline(cam, isle, 0.72, 12);
+  if (terrace) poly(ctx, terrace, '#3d7a4b');
+  const scrub = islandOutline(cam, isle, 0.56, 18);
+  if (scrub) poly(ctx, scrub, '#2f633e');
+  const crown = islandOutline(cam, isle, 0.38, 26);
+  if (crown) poly(ctx, crown, '#28573a');
+  // Tree canopy clusters and a tiny lit village on the bigger isles.
+  if (centre.fwd < 5200) {
+    const trnd = mulberry(isle.seed + 31);
+    for (let i = 0; i < 26; i++) {
+      const a = trnd() * Math.PI * 2, rr = isle.r * (0.3 + trnd() * 0.5);
+      const tp = project(cam, isle.x + Math.cos(a) * rr, 16 + trnd() * 22, isle.z + Math.sin(a) * rr);
+      if (!tp) continue;
+      const tr = clamp(30 * tp.s, 1.2, 17);
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, tr, 0, Math.PI * 2);
+      ctx.fillStyle = trnd() > 0.5 ? 'rgba(24,74,42,0.85)' : 'rgba(38,102,56,0.85)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(tp.x - tr * 0.3, tp.y - tr * 0.35, tr * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(120,200,120,0.35)'; ctx.fill();
+    }
+    if (isle.r > 560 && centre.fwd < 4200) {
+      const vrnd = mulberry(isle.seed + 77);
+      for (let i = 0; i < 7; i++) {
+        const a = vrnd() * Math.PI * 2, rr = isle.r * (0.42 + vrnd() * 0.3);
+        const hp = project(cam, isle.x + Math.cos(a) * rr, 14, isle.z + Math.sin(a) * rr);
+        if (!hp) continue;
+        const hw = clamp(44 * hp.s, 2, 26), hh = hw * 0.62;
+        ctx.fillStyle = '#f2e6ce'; ctx.fillRect(hp.x - hw / 2, hp.y - hh, hw, hh);
+        ctx.beginPath();
+        ctx.moveTo(hp.x - hw * 0.62, hp.y - hh); ctx.lineTo(hp.x, hp.y - hh * 1.55);
+        ctx.lineTo(hp.x + hw * 0.62, hp.y - hh); ctx.closePath();
+        ctx.fillStyle = '#b4502e'; ctx.fill();
+        ctx.fillStyle = 'rgba(255,214,120,0.95)';
+        ctx.fillRect(hp.x - hw * 0.12, hp.y - hh * 0.62, hw * 0.24, hh * 0.34);
+      }
+    }
+  }
 
   // Mountain cone with a sunlit and a shaded face, snow cap on the tall ones.
   if (isle.peak > 55) {
@@ -478,6 +541,89 @@ function drawStar(ctx, cam, st, time) {
   ctx.restore();
 }
 
+// Lantern-lit supply pad: concentric target rings flat on the clearing,
+// a beacon pillar and a flag so it reads from the ring line.
+function drawPad(ctx, cam, pad, time) {
+  const centre = project(cam, pad.x, pad.y, pad.z);
+  if (!centre) return;
+  const top = project(cam, pad.x, pad.y + 420, pad.z);
+  if (top && !pad.hit) {
+    const grad = ctx.createLinearGradient(0, top.y, 0, centre.y);
+    grad.addColorStop(0, 'rgba(110,255,190,0)');
+    grad.addColorStop(1, 'rgba(110,255,190,0.34)');
+    ctx.fillStyle = grad;
+    const w = clamp(34 * centre.s, 2, 34);
+    ctx.fillRect(centre.x - w / 2, top.y, w, centre.y - top.y);
+  }
+  for (const [scale, col] of [[1, pad.hit ? 'rgba(110,230,160,0.85)' : '#ff5a4e'],
+      [0.66, '#fff3da'], [0.34, pad.hit ? '#6ee6a0' : '#ff5a4e']]) {
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const q = project(cam, pad.x + Math.cos(a) * pad.r * scale, pad.y + 2, pad.z + Math.sin(a) * pad.r * scale);
+      if (!q) return;
+      pts.push(q);
+    }
+    poly(ctx, pts, col);
+  }
+  const flagTop = project(cam, pad.x, pad.y + 120, pad.z);
+  if (flagTop) {
+    ctx.strokeStyle = '#fff3da'; ctx.lineWidth = clamp(4 * centre.s, 1, 4);
+    ctx.beginPath(); ctx.moveTo(centre.x, centre.y); ctx.lineTo(flagTop.x, flagTop.y); ctx.stroke();
+    const fw = clamp(64 * centre.s, 4, 58);
+    ctx.beginPath();
+    ctx.moveTo(flagTop.x, flagTop.y);
+    ctx.lineTo(flagTop.x + fw, flagTop.y + fw * 0.22 + Math.sin(time * 6) * 3);
+    ctx.lineTo(flagTop.x, flagTop.y + fw * 0.46);
+    ctx.closePath(); ctx.fillStyle = pad.hit ? '#6ee6a0' : '#ff5a4e'; ctx.fill();
+    if (centre.fwd < 2600) {
+      ctx.font = `800 ${Math.round(clamp(30 * centre.s, 10, 28))}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(pad.hit ? '✓ DELIVERED' : '⬇ DROP F', centre.x, flagTop.y - clamp(34 * centre.s, 12, 32));
+    }
+  }
+}
+
+// A parachute supply crate mid-drop, with its shadow racing below it.
+function drawCrate(ctx, cam, crate, time) {
+  const p = project(cam, crate.x, crate.y, crate.z);
+  if (!p) return;
+  const sh = project(cam, crate.x + 30, 2, crate.z + 18);
+  if (sh) {
+    ctx.beginPath();
+    ctx.ellipse(sh.x, sh.y, clamp(46 * sh.s, 3, 40), clamp(16 * sh.s, 1.5, 14), 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8,30,54,0.4)'; ctx.fill();
+  }
+  const s = clamp(72 * p.s, 4, 64);
+  const sway = Math.sin(time * 2.2 + crate.seed) * s * 0.16;
+  ctx.save(); ctx.translate(p.x + sway, p.y);
+  // Canopy: striped half-dome.
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.62);
+    ctx.arc(0, -s * 0.62, s * 0.95, Math.PI + i * Math.PI / 5, Math.PI + (i + 1) * Math.PI / 5);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 ? '#fff3da' : '#ff5a4e'; ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,243,218,0.9)'; ctx.lineWidth = Math.max(1, s * 0.035);
+  for (const fx of [-0.9, -0.45, 0, 0.45, 0.9]) {
+    ctx.beginPath(); ctx.moveTo(fx * s * 0.95, -s * 0.62); ctx.lineTo(0, s * 0.28); ctx.stroke();
+  }
+  // Crate with a lit lantern on top.
+  ctx.fillStyle = '#8a5a34'; ctx.fillRect(-s * 0.34, s * 0.28, s * 0.68, s * 0.56);
+  ctx.strokeStyle = '#5d3c20'; ctx.lineWidth = Math.max(1, s * 0.05);
+  ctx.strokeRect(-s * 0.34, s * 0.28, s * 0.68, s * 0.56);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.34, s * 0.28); ctx.lineTo(s * 0.34, s * 0.84);
+  ctx.moveTo(s * 0.34, s * 0.28); ctx.lineTo(-s * 0.34, s * 0.84); ctx.stroke();
+  const glow = ctx.createRadialGradient(0, s * 0.2, 1, 0, s * 0.2, s * 0.9);
+  glow.addColorStop(0, 'rgba(255,226,150,0.95)'); glow.addColorStop(1, 'rgba(255,210,110,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(0, s * 0.2, s * 0.9, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 // Draw everything except the aircraft and HUD, far to near.
 export function drawWorld(ctx, game) {
   const { course, world, plane, time } = game;
@@ -515,8 +661,30 @@ export function drawWorld(ctx, game) {
     const p = project(cam, st.x, st.y, st.z);
     if (p && p.fwd < 7000 && p.fwd > 300) drawables.push({ fwd: p.fwd, draw: () => drawStar(ctx, cam, st, time) });
   }
+  for (const pad of world.pads || []) {
+    const p = project(cam, pad.x, pad.y, pad.z);
+    if (p && p.fwd < 9000) drawables.push({ fwd: p.fwd - 10, draw: () => drawPad(ctx, cam, pad, time) });
+  }
+  for (const crate of game.crates || []) {
+    const p = project(cam, crate.x, crate.y, crate.z);
+    if (p) drawables.push({ fwd: p.fwd - 60, draw: () => drawCrate(ctx, cam, crate, time) });
+  }
   drawables.sort((a, b) => b.fwd - a.fwd);
   for (const d of drawables) d.draw();
+
+  // The aircraft's own shadow skating over sea and shore: pure altitude cue.
+  const shP = project(cam, plane.x + 42, 3, plane.z + 26);
+  if (shP && plane.y > 40) {
+    const a = clamp(0.5 - plane.y / 1600, 0.08, 0.42);
+    ctx.save(); ctx.translate(shP.x, shP.y); ctx.rotate(-plane.heading * 0.4 + cam.roll);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, clamp(150 * shP.s, 8, 120), clamp(38 * shP.s, 3, 30), 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(8,28,52,${a})`; ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, clamp(46 * shP.s, 3, 38), clamp(95 * shP.s, 5, 76), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Clouds last so the aircraft can punch through their edges visually.
   const clouds = world.clouds
@@ -542,5 +710,9 @@ export function drawWorld(ctx, game) {
     ctx.quadraticCurveTo(p.x + w * 0.4, p.y - w * 0.3, p.x + w, p.y + flap);
     ctx.stroke();
   }
+  // Gentle vignette to seat the frame.
+  const vig = ctx.createRadialGradient(640, 400, 420, 640, 400, 880);
+  vig.addColorStop(0, 'rgba(10,14,36,0)'); vig.addColorStop(1, 'rgba(10,14,36,0.30)');
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   return cam;
 }

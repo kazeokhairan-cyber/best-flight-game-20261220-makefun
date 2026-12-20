@@ -122,7 +122,20 @@ export function buildCourse(course) {
     });
     sx = r.x; sz = r.z; sy = r.y;
   });
-  return { rings, islands, clouds, boats, runway, depth, thermals, stars };
+  // Supply-drop pads: lantern-lit clearings on islets beside the route.
+  // Press F to drop a parachute crate; land it in the rings for big points.
+  const pads = [];
+  rings.forEach((r, i) => {
+    if (i % 2 !== 1) return;
+    const side = i % 4 === 1 ? 1 : -1;
+    const px2 = r.x + Math.cos(r.dir) * 460 * side;
+    const pz2 = r.z + Math.sin(r.dir) * 460 * side + 120;
+    pads.push({ x: px2, z: pz2, y: 20, r: 105, hit: false, best: 0,
+      name: ISLAND_NAMES[(i * 3 + 2) % ISLAND_NAMES.length] });
+    islands.push({ x: px2, z: pz2, r: 330, peak: 26, name: 'Supply Cay',
+      palms: 9, lighthouse: false, seed: 5000 + i * 131, hue: 0.65 });
+  });
+  return { rings, islands, clouds, boats, runway, depth, thermals, stars, pads };
 }
 
 export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
