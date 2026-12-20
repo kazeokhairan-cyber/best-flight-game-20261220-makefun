@@ -60,7 +60,7 @@ export class HudPainter {
 
   paintMission(game) {
     const ctx = this.renderer.ctx;
-    panel(ctx, 18, 18, 318, 168);
+    panel(ctx, 18, 18, 318, 196);
     text(ctx, 'DAWNWING', 38, 56, 30, '#ffd9a0');
     text(ctx, formatClock(game.flightTime), 316, 56, 27, INK, 'right');
     const ringLabel = game.nextRing >= 8 ? 'LAND AT DAWNPOST!' : `RING ${game.nextRing + 1} / 8`;
@@ -71,6 +71,10 @@ export class HudPainter {
     text(ctx, combo, 38, 160, 16.5, '#ffb37a');
     text(ctx, `▣ CARGO ${game.cargoLeft} · F DROP · ✓ ${game.delivered} IN`,
       38, 181, 16.5, '#8fe6a8');
+    const race = game.racePlace === 1
+      ? '🏁 RACE 1st · ACE BEHIND YOU'
+      : '🏁 RACE 2nd · CATCH THE ACE!';
+    text(ctx, race, 38, 206, 16.5, game.racePlace === 1 ? '#ffd94d' : '#ff9ecf');
   }
 
   paintCompass(game) {
@@ -151,6 +155,13 @@ export class HudPainter {
         ctx.stroke();
       }
     });
+    // The Ember Ace on the chart, magenta so the race is always visible.
+    ctx.fillStyle = '#ff6ec7';
+    ctx.strokeStyle = '#fff6da';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(mapX(game.rival.x), mapY(game.rival.z), 5.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
     // The Dawnwing as a little arrow.
     const px = mapX(game.plane.x);
     const py = mapY(game.plane.z);
@@ -277,8 +288,8 @@ export class HudPainter {
     if (!message) return;
     ctx.font = '800 30px "Trebuchet MS", sans-serif';
     const w = ctx.measureText(message).width + 56;
-    panel(ctx, VIEW_W / 2 - w / 2, 148, w, 52, 16);
-    text(ctx, message, VIEW_W / 2, 183, 30, colour, 'center');
+    panel(ctx, VIEW_W / 2 - w / 2, 222, w, 52, 16);
+    text(ctx, message, VIEW_W / 2, 257, 30, colour, 'center');
   }
 
   paintPopups(game) {
@@ -308,9 +319,9 @@ export class HudPainter {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     text(ctx, 'DAWNWING', VIEW_W / 2, 128, 92, '#fff3d0', 'center');
     text(ctx, 'A R C H I P E L A G O', VIEW_W / 2, 178, 40, '#ffb37a', 'center');
-    text(ctx, 'Thread eight glowing rings over a sunrise island chain, drop supply crates',
+    text(ctx, 'Race the Ember Ace through eight glowing rings over a sunrise island chain,',
       VIEW_W / 2, 222, 22, INK, 'center', 700);
-    text(ctx, 'on the lantern pads, ride the thermals — then grease the landing at Dawnpost.',
+    text(ctx, 'drop supply crates, ride the thermals — then grease the landing at Dawnpost.',
       VIEW_W / 2, 252, 22, INK, 'center', 700);
 
     COURSES.forEach((course, i) => {
@@ -350,17 +361,17 @@ export class HudPainter {
   paintVictory(game) {
     const ctx = this.renderer.ctx;
     this.paintConfetti(game);
-    panel(ctx, VIEW_W / 2 - 330, 96, 660, 560, 22);
+    panel(ctx, VIEW_W / 2 - 330, 84, 660, 592, 22);
     text(ctx, '✈ SORTIE COMPLETE!', VIEW_W / 2 - 46, 176, 46, '#8fe6a8', 'center');
     text(ctx, `${game.course.name} · landed at Dawnpost Field in ${formatClock(game.flightTime)}`,
       VIEW_W / 2, 216, 21, INK, 'center', 700);
     const rows = game.breakdown;
     rows.forEach((row, i) => {
-      const y = 268 + i * 40;
+      const y = 258 + i * 37;
       text(ctx, row.label, VIEW_W / 2 - 280, y, 23, '#cfd8f2', 'left', 700);
       text(ctx, String(Math.round(row.points)), VIEW_W / 2 + 280, y, 23, '#ffffff', 'right');
     });
-    const totalY = 268 + rows.length * 40 + 16;
+    const totalY = 258 + rows.length * 37 + 18;
     ctx.strokeStyle = PANEL_EDGE;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -377,7 +388,7 @@ export class HudPainter {
     ctx.stroke();
     text(ctx, game.landingGrade, VIEW_W / 2 + 248, 188, 54, '#fffaf0', 'center');
     text(ctx, 'LANDING', VIEW_W / 2 + 248, 232, 14, '#ffd9a0', 'center', 700);
-    text(ctx, 'ENTER fly again · T title · 1/2/3 change course', VIEW_W / 2, 622, 21, '#aebadd', 'center', 700);
+    text(ctx, 'ENTER fly again · T title · 1/2/3 change course', VIEW_W / 2, 648, 21, '#aebadd', 'center', 700);
   }
 
   paintConfetti(game) {

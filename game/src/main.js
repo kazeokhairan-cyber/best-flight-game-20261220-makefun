@@ -50,6 +50,12 @@ const game = {
   popups: [],
   crates: [],
   confetti: [],
+  // The Ember Ace: a rival pilot flying the same ring circuit. Beat her
+  // to each ring and to the runway for a race bonus; she is the moving
+  // yardstick that turns a solo sortie into a race.
+  rival: { x: 0, y: 200, z: 700, heading: 0, roll: 0, progress: 0, ring: 0, finished: false },
+  racePlace: 1,
+  raceBonus: 0,
   paused: false,
   muted: false,
   breakdown: [],
@@ -123,6 +129,9 @@ function startFlight(courseIndex = game.selectedCourse) {
   game.crates = [];
   game.popups = [];
   game.confetti = [];
+  game.rival = { x: start.x + 85, y: start.y + 12, z: start.z + 40, heading: 0, roll: 0, progress: 0, ring: 0, finished: false };
+  game.racePlace = 1;
+  game.raceBonus = 0;
   game.paused = false;
   game.onGround = false;
   game.dropCooldown = 0;
@@ -168,6 +177,7 @@ function winSortie(grade) {
   const timeBonus = Math.max(0, Math.round((game.course.parSeconds - game.flightTime) * 8));
   const fuelBonus = Math.round(game.fuel * 6);
   const gradeBonus = GRADE_BONUS[grade];
+  game.raceBonus = game.rival.finished ? 0 : 750;
   game.breakdown = [
     { label: `Rings threaded 8/8`, points: game.points.rings },
     { label: `Gold stars × ${game.starsCollected}`, points: game.points.stars },
@@ -176,8 +186,9 @@ function winSortie(grade) {
     { label: 'Time bonus', points: timeBonus },
     { label: 'Fuel remaining bonus', points: fuelBonus },
     { label: `Landing grade ${grade}`, points: gradeBonus },
+    { label: game.raceBonus ? 'Beat the Ember Ace home' : 'Ember Ace beat you home', points: game.raceBonus },
   ];
-  game.score += timeBonus + fuelBonus + gradeBonus;
+  game.score += timeBonus + fuelBonus + gradeBonus + game.raceBonus;
   const rng = makeRng(424242);
   const colours = ['#ffd94d', '#ff8f6e', '#7fd4ff', '#8fe6a8', '#ff9ecf', '#fff3d0'];
   game.confetti = Array.from({ length: 150 }, () => ({
@@ -287,9 +298,59 @@ function stepFlight(dt) {
 
   checkRing();
   checkStars();
+  stepRival(dt);
   stepCrates(dt);
   checkGroundContact(ground);
   updateWarning();
+}
+
+// The Ember Ace flies the ring circuit on her own line: she steers for
+// each ring centre with a wobble, banks into her turns, and rubber-bands
+// gently so the race stays alive without ever feeling scripted. Race
+// progress is rings cleared plus the fraction of the current leg flown.
+function circuitProgress(x, z, ringIndex) {
+  const rings = game.world.rings;
+  if (ringIndex >= rings.length) return rings.length + 1;
+  const from = ringIndex === 0 ? game.world.start : rings[ringIndex - 1];
+  const to = rings[ringIndex];
+  const legX = to.x - from.x;
+  const legZ = to.z - from.z;
+  const legLen2 = legX * legX + legZ * legZ;
+  const frac = legLen2 > 0
+    ? clamp(((x - from.x) * legX + (z - from.z) * legZ) / legLen2, 0, 1) : 0;
+  return ringIndex + frac;
+}
+
+function stepRival(dt) {
+  const r = game.rival;
+  if (r.finished) return;
+  const rings = game.world.rings;
+  const target = r.ring < rings.length
+    ? rings[r.ring]
+    : { x: game.world.runway.x, y: game.world.runway.y + 26, z: 190 };
+  const desired = Math.atan2(target.x - r.x, -(target.z - r.z));
+  const turn = clamp(angleDelta(r.heading, desired), -0.55 * dt, 0.55 * dt);
+  r.heading += turn;
+  r.roll = lerp(r.roll, clamp(angleDelta(r.heading, desired) * 1.6, -0.8, 0.8), Math.min(1, dt * 3));
+  // Rubber-band: a touch slower when ahead, a touch faster when behind.
+  const myProgress = circuitProgress(game.plane.x, game.plane.z, game.nextRing);
+  const gap = r.progress - myProgress;
+  const speed = clamp(47 - gap * 9, 38, 56) * (1 + Math.sin(game.flightTime * 0.35) * 0.05);
+  r.x += Math.sin(r.heading) * speed * dt;
+  r.z += -Math.cos(r.heading) * speed * dt;
+  r.y = lerp(r.y, target.y + Math.sin(game.flightTime * 0.9) * 7, Math.min(1, dt * 0.8));
+  if (Math.hypot(r.x - target.x, r.y - target.y, r.z - target.z) < 105) {
+    if (r.ring < rings.length) r.ring += 1;
+    else r.finished = true;
+  }
+  r.progress = circuitProgress(r.x, r.z, r.ring);
+  const wasLeading = game.racePlace === 1;
+  game.racePlace = myProgress >= r.progress ? 1 : 2;
+  if (wasLeading && game.racePlace === 2 && game.flightTime > 6) {
+    addPopup('EMBER ACE TAKES THE LEAD!', '#ff9ecf', 27);
+  } else if (!wasLeading && game.racePlace === 1 && game.flightTime > 6) {
+    addPopup('YOU LEAD THE RACE!', '#8fe6a8', 27);
+  }
 }
 
 function readControls(dt) {
@@ -567,11 +628,11 @@ function setupShot(name) {
     game.time = 14;
     return;
   }
-  startFlight(0);
+  startFlight(name === 'storm' ? 2 : 0);
   game.shotMode = name;
   const rings = game.world.rings;
-  if (name === 'cover' || name === 'cockpit') {
-    const ringIndex = name === 'cover' ? 3 : 1;
+  if (name === 'cover' || name === 'cockpit' || name === 'storm') {
+    const ringIndex = name === 'cover' ? 3 : name === 'storm' ? 5 : 1;
     for (let i = 0; i < ringIndex; i++) rings[i].passed = true;
     game.nextRing = ringIndex;
     const ring = rings[ringIndex];
@@ -579,12 +640,12 @@ function setupShot(name) {
     const dx = ring.x - prev.x;
     const dz = ring.z - prev.z;
     const len = Math.hypot(dx, dz);
-    const back = name === 'cover' ? 545 : 690;
+    const back = name === 'cover' ? 430 : name === 'storm' ? 500 : 690;
     game.plane.x = ring.x - dx / len * back;
     game.plane.z = ring.z - dz / len * back;
     game.plane.y = ring.y - 14;
     game.plane.heading = Math.atan2(dx, -dz);
-    game.plane.roll = name === 'cover' ? -0.34 : 0.12;
+    game.plane.roll = name === 'cover' ? -0.42 : name === 'storm' ? 0.55 : 0.12;
     game.plane.pitch = 0.03;
     game.plane.speed = 54.4;
     game.plane.throttle = 0.78;
@@ -597,16 +658,51 @@ function setupShot(name) {
     game.delivered = 1;
     game.cargoLeft = 3;
     game.banner = null;
+    // The Ember Ace rides off the right wing, a breath ahead: the race
+    // must be visible in every gameplay frame.
+    {
+      const fx = Math.sin(game.plane.heading);
+      const fz = -Math.cos(game.plane.heading);
+      const rx = Math.cos(game.plane.heading);
+      const rz = Math.sin(game.plane.heading);
+      const ahead = name === 'cockpit' ? 300 : 165;
+      const side = name === 'cockpit' ? -215 : 170;
+      game.rival.x = game.plane.x + fx * ahead + rx * side;
+      game.rival.z = game.plane.z + fz * ahead + rz * side;
+      game.rival.y = game.plane.y + 16;
+      game.rival.heading = game.plane.heading;
+      game.rival.roll = name === 'storm' ? -0.5 : 0.38;
+      game.rival.ring = ringIndex;
+      game.racePlace = 2;
+    }
+    if (name === 'storm') {
+      game.time = 7.78; // lightning fork caught mid-flash at the shutter
+      game.gustNow = 19;
+      game.score = 5240;
+      game.starsCollected = 3;
+      game.combo = 3;
+      game.delivered = 2;
+      game.cargoLeft = 2;
+      game.flightTime = 121;
+      game.fuel = 47;
+      game.plane.speed = 61;
+      game.plane.throttle = 0.88;
+      game.warning = '⚠ GUST FRONT — CRAB INTO THE WIND!';
+    }
     if (name === 'cover') {
+      game.boosting = true;
+      game.plane.speed = 71;
+      game.plane.throttle = 0.94;
+      game.popups = [{ text: 'CENTRE PASS +900 · BOOST!', colour: '#ffd94d', size: 34, x: VIEW_W / 2, y: VIEW_H * 0.60, born: game.time }];
       const rightX = Math.cos(game.plane.heading);
       const rightZ = Math.sin(game.plane.heading);
       game.crates = [{
-        x: game.plane.x + rightX * 300 + Math.sin(game.plane.heading) * 330,
-        y: game.plane.y - 26,
-        z: game.plane.z + rightZ * 300 - Math.cos(game.plane.heading) * 330,
+        x: game.plane.x - rightX * 330 + Math.sin(game.plane.heading) * 360,
+        y: game.plane.y - 20,
+        z: game.plane.z - rightZ * 330 - Math.cos(game.plane.heading) * 360,
         vx: 0, vy: -9, vz: 0, landed: false, seed: 3.1,
       }];
-    } else {
+    } else if (name === 'cockpit') {
       game.cameraMode = 'cockpit';
       game.score = 860;
       game.starsCollected = 1;
@@ -614,6 +710,36 @@ function setupShot(name) {
       game.cargoLeft = 4;
       game.flightTime = 31;
     }
+  } else if (name === 'landing') {
+    // Final approach to runway 36: all rings green behind, PAPI lit,
+    // lighthouse sweeping, Ember Ace already down on the far taxiway.
+    for (const ring of rings) ring.passed = true;
+    game.nextRing = 8;
+    game.score = 6120;
+    game.starsCollected = 3;
+    game.combo = 3;
+    game.delivered = 3;
+    game.cargoLeft = 1;
+    game.fuel = 38;
+    game.boost = 24;
+    game.flightTime = 176;
+    game.plane.x = -30;
+    game.plane.z = 845;
+    game.plane.y = 92;
+    game.plane.heading = 0.045;
+    game.plane.roll = -0.07;
+    game.plane.pitch = -0.09;
+    game.plane.speed = 38;
+    game.plane.throttle = 0.34;
+    game.rival.x = 120;
+    game.rival.z = 60;
+    game.rival.y = game.world.runway.y + 4;
+    game.rival.heading = 0.2;
+    game.rival.roll = 0;
+    game.rival.finished = true;
+    game.racePlace = 2;
+    game.banner = null;
+    game.popups = [{ text: 'GEAR DOWN · ON GLIDESLOPE', colour: '#8fe6a8', size: 30, x: VIEW_W / 2, y: VIEW_H * 0.42, born: game.time }];
   } else if (name === 'win') {
     for (const ring of rings) ring.passed = true;
     game.nextRing = 8;

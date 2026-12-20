@@ -100,8 +100,12 @@ export class SceneRenderer {
     const rings = [...game.world.rings].sort((a, b) =>
       this.distanceTo(b) - this.distanceTo(a));
     for (const ring of rings) this.paintRing(game, ring);
+    this.paintBoats(game);
+    this.paintLighthouse(game);
     for (const star of game.world.stars) if (!star.taken) this.paintStar(game, star);
     for (const crate of game.crates) this.paintCrate(game, crate);
+    if (game.screen === 'flying') this.paintRival(game);
+    this.paintBirds(game);
 
     if (game.cameraMode === 'cockpit' && game.screen === 'flying') {
       this.paintCockpit(game);
@@ -110,6 +114,7 @@ export class SceneRenderer {
       this.paintPlane(game);
     }
     this.paintGustStreaks(game);
+    this.paintStorm(game);
     this.paintVignette(game);
   }
 
@@ -407,6 +412,76 @@ export class SceneRenderer {
         ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
       }
     }
+    // Threshold piano keys, touchdown zone and the big 36 numerals.
+    for (const endZ of [rw.z0 + 14, rw.z1 - 14]) {
+      for (let i = -3; i <= 3; i++) {
+        if (i === 0) continue;
+        const a = this.project(rw.x + i * 9, rw.y + 0.5, endZ - 16);
+        const b = this.project(rw.x + i * 9, rw.y + 0.5, endZ + 16);
+        if (!a || !b) continue;
+        ctx.strokeStyle = '#fff8e6';
+        ctx.lineWidth = clamp(a.scale * 4.4, 1, 9);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    const nums = this.project(rw.x, rw.y + 0.6, rw.z1 - 78);
+    if (nums && nums.scale > 0.16) {
+      ctx.fillStyle = 'rgba(255,248,230,0.95)';
+      ctx.font = `800 ${clamp(nums.scale * 44, 12, 58)}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('36', nums.x, nums.y);
+    }
+    // PAPI glidepath lights beside the threshold: two white, two red.
+    for (let i = 0; i < 4; i++) {
+      const p = this.project(rw.x - 52 - i * 13, rw.y + 3, rw.z1 - 95);
+      if (!p) continue;
+      const r = clamp(p.scale * 3.4, 1.6, 8);
+      ctx.fillStyle = i < 2 ? '#fff6da' : '#ff5a4d';
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // Hangar, control tower and windsock: Dawnpost is a working field.
+    const hangar = this.project(rw.x + 118, rw.y, rw.z1 - 150);
+    if (hangar) {
+      const s = clamp(hangar.scale, 0.05, 2.4);
+      ctx.fillStyle = '#8a5a44';
+      ctx.fillRect(hangar.x - 44 * s, hangar.y - 30 * s, 88 * s, 30 * s);
+      ctx.fillStyle = '#c6534a';
+      ctx.beginPath();
+      ctx.moveTo(hangar.x - 50 * s, hangar.y - 30 * s);
+      ctx.quadraticCurveTo(hangar.x, hangar.y - 58 * s, hangar.x + 50 * s, hangar.y - 30 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5d4030';
+      ctx.fillRect(hangar.x - 30 * s, hangar.y - 24 * s, 60 * s, 24 * s);
+    }
+    const tower = this.project(rw.x + 108, rw.y, rw.z0 + 90);
+    if (tower) {
+      const s = clamp(tower.scale, 0.05, 2.4);
+      ctx.fillStyle = '#e8dcc0';
+      ctx.fillRect(tower.x - 9 * s, tower.y - 74 * s, 18 * s, 74 * s);
+      ctx.fillStyle = '#2c4a66';
+      ctx.fillRect(tower.x - 17 * s, tower.y - 92 * s, 34 * s, 20 * s);
+      ctx.fillStyle = '#9fd8ef';
+      ctx.fillRect(tower.x - 15 * s, tower.y - 90 * s, 30 * s, 10 * s);
+      ctx.fillStyle = '#c6534a';
+      ctx.beginPath();
+      ctx.moveTo(tower.x - 20 * s, tower.y - 92 * s);
+      ctx.lineTo(tower.x, tower.y - 106 * s);
+      ctx.lineTo(tower.x + 20 * s, tower.y - 92 * s);
+      ctx.closePath(); ctx.fill();
+    }
+    const sock = this.project(rw.x - 72, rw.y, rw.z1 - 60);
+    if (sock) {
+      const s = clamp(sock.scale, 0.05, 2.4);
+      ctx.strokeStyle = '#e8ecfa'; ctx.lineWidth = Math.max(1, 2.4 * s);
+      ctx.beginPath(); ctx.moveTo(sock.x, sock.y); ctx.lineTo(sock.x, sock.y - 44 * s); ctx.stroke();
+      const wave = Math.sin(game.time * 5) * 4 * s;
+      ctx.fillStyle = '#ff8f3d';
+      ctx.beginPath();
+      ctx.moveTo(sock.x, sock.y - 44 * s);
+      ctx.lineTo(sock.x + 34 * s, sock.y - 40 * s + wave);
+      ctx.lineTo(sock.x, sock.y - 34 * s);
+      ctx.closePath(); ctx.fill();
+    }
     const sign = this.project(rw.x + 92, rw.y + 10, rw.z1 - 40);
     if (sign && sign.scale > 0.12) {
       ctx.fillStyle = '#ffe9bb';
@@ -624,6 +699,171 @@ export class SceneRenderer {
     ctx.restore();
   }
 
+  // Fishing boats with dawn sails, anchored off the island chain.
+  paintBoats(game) {
+    const ctx = this.ctx;
+    const boats = [
+      [620, -420], [-760, -980], [1180, -1750], [-1240, -2300],
+      [420, -2850], [-420, -3350], [1520, -700], [-1580, -1500],
+    ];
+    for (const [bx, bz] of boats) {
+      const p = this.project(bx, 0, bz);
+      if (!p || p.x < -60 || p.x > VIEW_W + 60) continue;
+      const s = clamp(p.scale, 0.05, 1.5);
+      const bob = Math.sin(game.time * 1.4 + bx * 0.01) * 2 * s;
+      ctx.save();
+      ctx.translate(p.x, p.y + bob);
+      ctx.fillStyle = 'rgba(16,34,72,0.35)';
+      ctx.beginPath(); ctx.ellipse(0, 3 * s, 30 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7c4a34';
+      ctx.beginPath();
+      ctx.moveTo(-26 * s, 0); ctx.lineTo(26 * s, 0); ctx.lineTo(16 * s, 9 * s); ctx.lineTo(-16 * s, 9 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#5d4630'; ctx.lineWidth = Math.max(1, 2 * s);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -46 * s); ctx.stroke();
+      ctx.fillStyle = '#fff3dc';
+      ctx.beginPath(); ctx.moveTo(2 * s, -45 * s); ctx.lineTo(2 * s, -4 * s); ctx.lineTo(24 * s, -4 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e2544a';
+      ctx.beginPath(); ctx.moveTo(-2 * s, -42 * s); ctx.lineTo(-2 * s, -4 * s); ctx.lineTo(-19 * s, -4 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd977';
+      ctx.beginPath(); ctx.arc(0, -48 * s, Math.max(1.2, 3 * s), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Dawnpost lighthouse: striped tower, rotating beam over the approach.
+  paintLighthouse(game) {
+    const ctx = this.ctx;
+    const base = this.project(228, 16, 520);
+    if (!base || base.x < -80 || base.x > VIEW_W + 80) return;
+    const s = clamp(base.scale, 0.06, 2.2);
+    const h = 94 * s;
+    const beamA = game.time * 0.55;
+    const beam = ctx.createLinearGradient(base.x, base.y - h, base.x + Math.cos(beamA) * 340 * s, base.y - h + Math.sin(beamA) * 60 * s);
+    beam.addColorStop(0, 'rgba(255,230,160,0.55)');
+    beam.addColorStop(1, 'rgba(255,230,160,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y - h);
+    ctx.lineTo(base.x + Math.cos(beamA) * 360 * s, base.y - h - 26 * s + Math.sin(beamA) * 60 * s);
+    ctx.lineTo(base.x + Math.cos(beamA) * 360 * s, base.y - h + 26 * s + Math.sin(beamA) * 60 * s);
+    ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#f3e3c2' : '#d64541';
+      const w = (30 - i * 3.2) * s;
+      ctx.fillRect(base.x - w / 2, base.y - (i + 1) * h / 5, w, h / 5 + 1);
+    }
+    ctx.fillStyle = '#2c3350';
+    ctx.fillRect(base.x - 11 * s, base.y - h - 14 * s, 22 * s, 15 * s);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(base.x, base.y - h - 6 * s, 6.5 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d64541';
+    ctx.beginPath();
+    ctx.moveTo(base.x - 15 * s, base.y - h - 14 * s);
+    ctx.lineTo(base.x, base.y - h - 30 * s);
+    ctx.lineTo(base.x + 15 * s, base.y - h - 14 * s);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // A dawn flock crossing the circuit, wings beating.
+  paintBirds(game) {
+    const ctx = this.ctx;
+    for (let flock = 0; flock < 3; flock++) {
+      const t = (game.time * 26 + flock * 900) % 4200;
+      const bx = -2100 + t;
+      const bz = -700 - flock * 850 + Math.sin(game.time * 0.3 + flock) * 90;
+      const by = 300 + flock * 55;
+      for (let i = 0; i < 7; i++) {
+        const ox = -Math.abs(i - 3) * 34;
+        const oz = (i - 3) * 30;
+        const p = this.project(bx + ox, by + Math.sin(game.time * 2 + i) * 4, bz + oz);
+        if (!p || p.x < -20 || p.x > VIEW_W + 20) continue;
+        const s = clamp(p.scale * 15, 2.5, 17);
+        const flap = Math.sin(game.time * 9 + i * 1.3) * 0.55;
+        ctx.strokeStyle = 'rgba(40,34,64,0.85)';
+        ctx.lineWidth = Math.max(1.2, s * 0.16);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - s, p.y - flap * s);
+        ctx.quadraticCurveTo(p.x - s * 0.4, p.y + s * 0.25, p.x, p.y);
+        ctx.quadraticCurveTo(p.x + s * 0.4, p.y + s * 0.25, p.x + s, p.y - flap * s);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // The Ember Ace herself: teal-and-magenta racer with a name tag and a
+  // ribbon trail, so the race reads at a glance from any distance.
+  paintRival(game) {
+    const ctx = this.ctx;
+    const r = game.rival;
+    const at = this.project(r.x, r.y, r.z);
+    if (!at || at.x < -160 || at.x > VIEW_W + 160 || at.y < -120 || at.y > VIEW_H + 120) return;
+    const size = clamp(at.scale * 33, 26, 430);
+    const u = size / 100;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(r.roll * 0.92);
+    // Ribbon trails streaming from both wingtips.
+    for (const side of [-1, 1]) {
+      const grad = ctx.createLinearGradient(side * 100 * u, 18 * u, side * 100 * u, 150 * u);
+      grad.addColorStop(0, 'rgba(255,110,190,0.75)');
+      grad.addColorStop(1, 'rgba(255,110,190,0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 5 * u;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(side * 100 * u, 18 * u);
+      ctx.quadraticCurveTo(side * 112 * u, 80 * u, side * (92 + Math.sin(game.time * 6 + side) * 10) * u, 148 * u);
+      ctx.stroke();
+    }
+    const wingGrad = ctx.createLinearGradient(-100 * u, 0, 100 * u, 0);
+    wingGrad.addColorStop(0, '#d63384');
+    wingGrad.addColorStop(0.2, '#1b9aaa');
+    wingGrad.addColorStop(0.5, '#25c2b8');
+    wingGrad.addColorStop(0.8, '#1b9aaa');
+    wingGrad.addColorStop(1, '#d63384');
+    ctx.fillStyle = wingGrad;
+    ctx.beginPath();
+    ctx.moveTo(-102 * u, 16 * u);
+    ctx.quadraticCurveTo(-40 * u, -6 * u, 0, -4 * u);
+    ctx.quadraticCurveTo(40 * u, -6 * u, 102 * u, 16 * u);
+    ctx.quadraticCurveTo(104 * u, 26 * u, 92 * u, 27 * u);
+    ctx.quadraticCurveTo(0, 12 * u, -92 * u, 27 * u);
+    ctx.quadraticCurveTo(-104 * u, 26 * u, -102 * u, 16 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,60,70,0.6)'; ctx.lineWidth = 1.6 * u; ctx.stroke();
+    ctx.fillStyle = '#123c46';
+    ctx.beginPath();
+    ctx.moveTo(0, -52 * u);
+    ctx.quadraticCurveTo(17 * u, -34 * u, 15 * u, -2 * u);
+    ctx.quadraticCurveTo(13 * u, 34 * u, 6 * u, 64 * u);
+    ctx.quadraticCurveTo(0, 70 * u, -6 * u, 64 * u);
+    ctx.quadraticCurveTo(-13 * u, 34 * u, -15 * u, -2 * u);
+    ctx.quadraticCurveTo(-17 * u, -34 * u, 0, -52 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#bfe6f2';
+    ctx.beginPath(); ctx.ellipse(0, -24 * u, 10.5 * u, 19 * u, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath(); ctx.arc(0, -54 * u, 5.5 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff5a4d';
+    ctx.beginPath(); ctx.arc(-100 * u, 18 * u, 3.4 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4dff88';
+    ctx.beginPath(); ctx.arc(100 * u, 18 * u, 3.4 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Name tag with race place, big enough to read in a thumbnail.
+    const tagY = at.y - size * 0.78;
+    ctx.font = `800 ${clamp(size * 0.17, 13, 30)}px "Trebuchet MS", sans-serif`;
+    const label = game.racePlace === 1 ? '▼ EMBER ACE · 2nd' : '▼ EMBER ACE · 1st';
+    const w = ctx.measureText(label).width + 22;
+    ctx.fillStyle = 'rgba(60,14,44,0.82)';
+    ctx.beginPath(); ctx.roundRect(at.x - w / 2, tagY - clamp(size * 0.17, 13, 30), w, clamp(size * 0.24, 20, 40), 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,140,200,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#ffd7ec';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, at.x, tagY - 4);
+  }
+
   paintPlaneShadow(game) {
     const ctx = this.ctx;
     const p = game.plane;
@@ -658,6 +898,25 @@ export class SceneRenderer {
     ctx.translate(at.x, at.y);
     ctx.rotate(p.roll * 0.92);
     const u = size / 100;
+
+    // Wingtip vapour trails when banking hard or boosting: the speed cue.
+    const trailStrength = clamp(Math.abs(p.roll) * 1.1 + (game.boosting ? 0.75 : 0) +
+      clamp((p.speed - 58) / 40, 0, 0.6), 0, 1);
+    if (trailStrength > 0.18) {
+      for (const side of [-1, 1]) {
+        const grad = ctx.createLinearGradient(side * 100 * u, 18 * u, side * 100 * u, 190 * u);
+        grad.addColorStop(0, `rgba(255,248,235,${0.8 * trailStrength})`);
+        grad.addColorStop(1, 'rgba(255,248,235,0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = (3 + trailStrength * 5) * u;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(side * 100 * u, 18 * u);
+        ctx.quadraticCurveTo(side * 116 * u, 95 * u,
+          side * (96 + Math.sin(game.time * 7 + side * 2) * 12) * u, 186 * u);
+        ctx.stroke();
+      }
+    }
 
     // Main wing, swept slightly, coral tips.
     const wingGrad = ctx.createLinearGradient(-100 * u, 0, 100 * u, 0);
@@ -936,6 +1195,55 @@ export class SceneRenderer {
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + dir * (46 + (i % 5) * 16), y + 3);
+      ctx.stroke();
+    }
+  }
+
+  // Ember Squall weather: a bruised storm bank, slanted rain and the
+  // occasional lightning fork when a gust front is on top of you.
+  paintStorm(game) {
+    if (game.screen !== 'flying' || Math.abs(game.gustNow) < 9) return;
+    const ctx = this.ctx;
+    const strength = clamp((Math.abs(game.gustNow) - 9) / 12, 0, 1);
+    for (let i = 0; i < 9; i++) {
+      const cx = ((i * 263.7 + game.time * 34) % (VIEW_W + 420)) - 210;
+      const cy = 44 + (i % 3) * 52;
+      const r = 130 + (i % 4) * 38;
+      ctx.fillStyle = `rgba(38,34,74,${0.5 * strength})`;
+      for (const [ox, oy, s] of [[0, 0, 1], [-0.6, 0.18, 0.7], [0.62, 0.14, 0.76]]) {
+        ctx.beginPath();
+        ctx.ellipse(cx + ox * r, cy + oy * r * 0.5, r * s, r * s * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = `rgba(120,90,150,${0.35 * strength})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + r * 0.3, r * 0.9, r * 0.26, 0, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(200,228,255,${0.42 * strength})`;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    const slant = Math.sign(game.gustNow) * 16;
+    for (let i = 0; i < 90; i++) {
+      const x = ((i * 173.3 + game.time * 540) % (VIEW_W + 120)) - 60;
+      const y = ((i * 211.7 + game.time * 780) % VIEW_H);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + slant, y + 30);
+      ctx.stroke();
+    }
+    const flashPhase = (game.time * 0.23) % 1;
+    if (flashPhase < 0.035) {
+      ctx.fillStyle = 'rgba(230,235,255,0.20)';
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      const lx = VIEW_W * (0.24 + ((Math.floor(game.time * 0.23) * 37) % 50) / 100);
+      ctx.strokeStyle = 'rgba(255,250,210,0.95)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(lx, 60);
+      ctx.lineTo(lx - 26, 168);
+      ctx.lineTo(lx + 8, 172);
+      ctx.lineTo(lx - 38, 300);
       ctx.stroke();
     }
   }
