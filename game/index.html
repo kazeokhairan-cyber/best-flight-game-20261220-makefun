@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dawnwing Archipelago — a sunrise ring-run flight game</title>
+<meta name="description" content="Pilot a cream-and-coral propeller plane over a dawn island chain: thread glowing rings, drop parachute supply crates, ride thermals and grease the landing at Dawnpost Field.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="stage">
   <canvas id="sky" width="1280" height="800" aria-label="Dawnwing Archipelago flight game canvas"></canvas>
-  <div id="vignette" aria-hidden="true"></div>
+  <p id="fallback">Dawnwing Archipelago needs a desktop browser with canvas and JavaScript.
+  Fly with W/S throttle, arrow keys to pitch and bank, mouse to steer, Shift to boost,
+  F to drop a supply crate, and C for the cockpit camera.</p>
 </main>
 <script type="module" src="src/main.js"></script>
 </body>

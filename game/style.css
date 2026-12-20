@@ -1,21 +1,47 @@
-/* Dawnwing Archipelago page shell: the canvas is the whole game. */
+/* Dawnwing Archipelago page shell: the game itself is one canvas that
+   letterboxes to the window while keeping its 1280x800 logical size. */
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; min-height: 100%; background: #10182e; }
-body {
-  display: grid; place-items: center; min-height: 100vh; overflow: hidden;
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #141a33;
+  overflow: hidden;
   font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
   background:
-    radial-gradient(1100px 520px at 50% -10%, #31457c 0%, rgba(49,69,124,0) 60%),
-    linear-gradient(180deg, #0d1428 0%, #16203f 55%, #0a1020 100%);
+    radial-gradient(120% 90% at 50% 0%, #2b2a55 0%, #141a33 62%, #0b0f22 100%);
 }
-#stage { position: relative; width: min(100vw, calc(100vh * 1.6)); aspect-ratio: 1280 / 800; }
+
 #sky {
-  display: block; width: 100%; height: 100%; border-radius: 6px;
-  box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,205,140,.18);
-  cursor: crosshair; touch-action: none;
+  display: block;
+  width: min(100vw, calc(100vh * 1.6));
+  height: min(100vh, calc(100vw / 1.6));
+  border-radius: 6px;
+  box-shadow: 0 18px 70px rgba(0, 0, 0, 0.55);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-#vignette {
-  position: absolute; inset: 0; pointer-events: none; border-radius: 6px;
-  box-shadow: inset 0 0 130px rgba(10,14,34,.38);
+
+#fallback {
+  position: absolute;
+  max-width: 34rem;
+  margin: 0;
+  padding: 1rem 1.25rem;
+  color: #f6e7c8;
+  background: rgba(16, 22, 46, 0.92);
+  border: 1px solid rgba(246, 231, 200, 0.35);
+  border-radius: 12px;
+  line-height: 1.5;
+  text-align: center;
+  z-index: -1;
 }
-</style>
