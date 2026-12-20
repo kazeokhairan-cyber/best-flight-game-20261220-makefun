@@ -41,6 +41,9 @@ const game = {
   starsCollected: 0,
   inThermal: false,
   gustWarn: '',
+  gustDir: 0,
+  gustKt: 0,
+  boostCharge: 55,
   landingGrade: '',
   lossReason: '',
   courseCards: [],
@@ -66,6 +69,9 @@ function loadCourse(index, screen = 'title') {
   game.starsCollected = 0;
   game.inThermal = false;
   game.gustWarn = '';
+  game.gustDir = 0;
+  game.gustKt = 0;
+  game.boostCharge = 55;
   game.bullseyes = 0;
   game.fuel = game.course.fuel;
   game.time = 0;
@@ -106,7 +112,8 @@ function updateFlight(dt) {
   // Throttle: W/S nudge, boost and brake are momentary.
   if (keys.has('KeyW')) p.throttle = clamp(p.throttle + dt * 0.55, 0, 1);
   if (keys.has('KeyS')) p.throttle = clamp(p.throttle - dt * 0.55, 0, 1);
-  p.boosting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && game.fuel > 0;
+  p.boosting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && game.fuel > 0 && game.boostCharge > 0;
+  if (p.boosting) game.boostCharge = Math.max(0, game.boostCharge - dt * 26);
   p.braking = keys.has('Space');
 
   // Pitch and roll from keys, or from the mouse offset around the reticle.
@@ -146,11 +153,12 @@ function updateFlight(dt) {
 
   // Banked flight turns; gusts shove the airframe on the windy courses.
   p.heading += Math.sin(p.roll) * 0.62 * authority * dt;
-  const gust = course.wind ? Math.sin(game.time * 0.7) * course.wind + Math.sin(game.time * 1.9) * course.wind * 0.4 : 0;
-  game.gustWarn = Math.abs(gust) > 7 ? `⚠ GUST ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt` : '';
-  game.windLabel = course.wind
-    ? `WIND ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt`
-    : 'WIND CALM';
+  const windBase = Math.max(course.wind, 5);
+  const gust = Math.sin(game.time * 0.55) * windBase + Math.sin(game.time * 1.7) * windBase * 0.45;
+  game.gustDir = gust >= 0 ? 1 : -1;
+  game.gustKt = gust;
+  game.gustWarn = Math.abs(gust) > 6.5 ? `GUST ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt` : '';
+  game.windLabel = `WIND ${gust >= 0 ? '→' : '←'} ${Math.abs(Math.round(gust))} kt`;
 
   const forward = p.speed / 2.3; // arcade-scaled km/h to m/s
   p.x += Math.sin(p.heading) * forward * dt + gust * dt * 0.55;
@@ -204,6 +212,7 @@ function checkRing() {
   const nearMiss = centre < 0.22;
   const gained = Math.round(100 + centre * 250 + game.combo * 40) + (nearMiss ? 75 : 0);
   game.score += gained;
+  game.boostCharge = clamp(game.boostCharge + 14 + centre * 30, 0, 100);
   if (centre > 0.72) {
     game.bullseyes++;
     say(`◎ BULLSEYE! +${gained}`, '#ffd23e');
@@ -297,9 +306,9 @@ function render() {
   } else if (game.screen === 'loss') {
     drawDitched(ctx, game.plane, 3.2);
   } else if (game.screen === 'win') {
-    drawPlane(ctx, game.plane, game.time, 918, 596, 0.94, 0.42);
+    drawPlane(ctx, game.plane, game.time, 930, 570, 0.82, 0.42);
   } else if (game.screen === 'title') {
-    drawPlane(ctx, game.plane, game.time, 640, 560, 0.92, 0.35);
+    drawPlane(ctx, game.plane, game.time, 640, 392, 0.60, 0.35);
   } else {
     // Over-the-shoulder chase: aircraft low-left, target ring whole ahead.
     if (game.plane.speed > 175) {
@@ -311,11 +320,11 @@ function render() {
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 54 + (i % 4) * 16, sy + 7); ctx.stroke();
       }
     }
-    drawPlane(ctx, game.plane, game.time, 478, 588, 1.04, 0.55);
+    drawPlane(ctx, game.plane, game.time, 428, 606, 0.90, 0.62);
   }
   if (game.screen === 'flying') drawHud(ctx, game);
   else if (game.screen === 'title') drawTitle(ctx, game);
-  else if (game.screen === 'win') { drawHud(ctx, game); drawWin(ctx, game); }
+  else if (game.screen === 'win') { drawWin(ctx, game); }
   else if (game.screen === 'loss') drawLoss(ctx, game);
 }
 
@@ -422,15 +431,17 @@ function stageShot(kind) {
     game.world.rings[0].passed = true;
     game.world.rings[1].passed = true;
     game.nextRing = 2;
-    // Low-left of the ring line so the whole ring sits above the nose.
-    game.plane.x = ring.x - Math.sin(ring.dir) * 640 - Math.cos(ring.dir) * 105;
-    game.plane.z = ring.z + Math.cos(ring.dir) * 640 - Math.sin(ring.dir) * 105;
-    game.plane.y = ring.y - 42;
-    game.plane.heading = ring.dir + 0.1;
-    game.plane.roll = 0.24;
+    // Close and low-left of the ring line: one giant ring dead ahead,
+    // the aircraft banked beneath it, islands and sea below.
+    game.plane.x = ring.x - Math.sin(ring.dir) * 430 - Math.cos(ring.dir) * 58;
+    game.plane.z = ring.z + Math.cos(ring.dir) * 430 - Math.sin(ring.dir) * 58;
+    game.plane.y = ring.y - 30;
+    game.plane.heading = ring.dir + 0.07;
+    game.plane.roll = 0.34;
     game.starsCollected = 2;
     game.world.stars[0].taken = true; game.world.stars[1].taken = true;
-    game.inThermal = true;
+    game.inThermal = false;
+    game.boostCharge = 72;
 
     // Seed a contrail ribbon behind the aircraft.
     for (let i = 0; i < 26; i++) {
@@ -448,7 +459,7 @@ function stageShot(kind) {
     game.combo = 2;
     game.fuel = 74;
     game.time = 38;
-    say('RING 3 — STRAIGHT THROUGH!', '#ffe9a8');
+    say('THREAD THE RING!', '#ffe9a8');
     game.messageT = 2;
     updateTarget();
     return;
@@ -458,9 +469,9 @@ function stageShot(kind) {
     const runway = game.world.runway;
     game.world.rings.forEach(r => { r.passed = true; });
     game.nextRing = game.world.rings.length;
-    game.plane.x = runway.x - Math.sin(runway.dir) * 240;
-    game.plane.z = runway.z + Math.cos(runway.dir) * 240;
-    game.plane.y = runway.y;
+    game.plane.x = runway.x - Math.sin(runway.dir) * 680;
+    game.plane.z = runway.z + Math.cos(runway.dir) * 680;
+    game.plane.y = runway.y + 64;
     game.plane.vy = 0;
     game.plane.heading = runway.dir;
     game.plane.roll = 0.02;
@@ -474,6 +485,35 @@ function stageShot(kind) {
     game.finishTime = 124;
     game.stars = 3;
     game.landingGrade = 'Silk-smooth ★';
+    updateTarget();
+    return;
+  }
+  if (kind === 'gust') {
+    loadCourse(2, 'flying');
+    const ring = game.world.rings[4];
+    game.world.rings.forEach((r, i) => { r.passed = i < 4; });
+    game.nextRing = 4;
+    game.plane.x = ring.x - Math.sin(ring.dir) * 400;
+    game.plane.z = ring.z + Math.cos(ring.dir) * 400;
+    game.plane.y = ring.y - 18;
+    game.plane.heading = ring.dir + 0.02; // crabbing into the gust
+    game.plane.roll = -0.30;
+    game.plane.pitch = 0.05;
+    game.plane.speed = 228;
+    game.plane.throttle = 0.88;
+    game.plane.vy = 4;
+    game.score = 2860;
+    game.combo = 3;
+    game.starsCollected = 4;
+    game.fuel = 58;
+    game.boostCharge = 38;
+    game.time = 97;
+    game.gustDir = 1;
+    game.gustKt = 14;
+    game.gustWarn = 'GUST \u2192 14 kt';
+    game.windLabel = 'WIND \u2192 14 kt';
+    say('CRAB INTO THE GUST!', '#ffb27a');
+    game.messageT = 2;
     updateTarget();
     return;
   }

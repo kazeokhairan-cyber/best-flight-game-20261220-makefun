@@ -65,7 +65,8 @@ function drawCompass(ctx, plane) {
   ctx.beginPath();
   ctx.moveTo(640, y + h + 2); ctx.lineTo(630, y + h - 10); ctx.lineTo(650, y + h - 10);
   ctx.closePath(); ctx.fillStyle = '#ffb042'; ctx.fill();
-  label(ctx, `${String(Math.round(deg)).padStart(3, '0')}°`, 640, y + h + 22, 17, '#fff3da');
+  panel(ctx, 592, y + h + 6, 96, 34, 0.78);
+  label(ctx, `${String(Math.round(deg)).padStart(3, '0')}°`, 640, y + h + 24, 23, '#fff3da');
 }
 
 function gauge(ctx, cx, cy, r, title, valueText, frac, colour, ticks) {
@@ -98,8 +99,8 @@ function gauge(ctx, cx, cy, r, title, valueText, frac, colour, ticks) {
   ctx.stroke();
   ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2);
   ctx.fillStyle = '#ffb042'; ctx.fill();
-  label(ctx, valueText, cx, cy + r * 0.52, 19, '#ffffff');
-  label(ctx, title, cx, cy + r * 0.82, 11.5, '#ffd9a0');
+  label(ctx, valueText, cx, cy + r * 0.50, 27, '#ffffff');
+  label(ctx, title, cx, cy + r * 0.84, 14, '#ffd9a0');
 }
 
 function artificialHorizon(ctx, plane, cx, cy, r) {
@@ -135,11 +136,11 @@ function artificialHorizon(ctx, plane, cx, cy, r) {
 }
 
 function bar(ctx, x, y, w, frac, colour, title, value) {
-  label(ctx, title, x, y - 11, 12.5, '#ffd9a0', 'left');
-  label(ctx, value, x + w, y - 11, 13, '#ffffff', 'right');
-  roundRect(ctx, x, y, w, 13, 6);
+  label(ctx, title, x, y - 12, 15, '#ffd9a0', 'left');
+  label(ctx, value, x + w, y - 12, 16, '#ffffff', 'right');
+  roundRect(ctx, x, y, w, 17, 8);
   ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
-  roundRect(ctx, x + 1.5, y + 1.5, Math.max(0, (w - 3) * clamp(frac, 0, 1)), 10, 5);
+  roundRect(ctx, x + 2, y + 2, Math.max(0, (w - 4) * clamp(frac, 0, 1)), 13, 6);
   ctx.fillStyle = colour; ctx.fill();
 }
 
@@ -198,8 +199,9 @@ function drawTargetArrow(ctx, game) {
   while (rel > Math.PI) rel -= Math.PI * 2;
   while (rel < -Math.PI) rel += Math.PI * 2;
   const onScreen = Math.abs(rel) < 0.62 && dist > 240;
+  if (onScreen) return;
   const ax = onScreen ? 640 + Math.tan(rel) * 640 : 640 + Math.sign(rel || 1) * 470;
-  const ay = onScreen ? 252 : 330;
+  const ay = onScreen ? 118 : 330;
   ctx.save();
   ctx.translate(clamp(ax, 90, 1190), ay);
   ctx.rotate(onScreen ? 0 : Math.sign(rel || 1) * Math.PI / 2);
@@ -210,9 +212,11 @@ function drawTargetArrow(ctx, game) {
   ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14;
   ctx.fill();
   ctx.restore();
-  const name = game.nextRing >= game.world.rings.length ? 'RUNWAY' : `RING ${game.nextRing + 1}`;
-  label(ctx, `${name} · ${dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m'}`,
-    clamp(ax, 110, 1170), ay + 38, 16, '#fff3da');
+  if (!onScreen) {
+    const name = game.nextRing >= game.world.rings.length ? 'RUNWAY' : `RING ${game.nextRing + 1}`;
+    label(ctx, `${name} · ${dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m'}`,
+      clamp(ax, 110, 1170), ay + 42, 19, '#fff3da');
+  }
 }
 
 export function formatTime(seconds) {
@@ -226,30 +230,34 @@ export function drawHud(ctx, game) {
   drawCompass(ctx, plane);
   drawMinimap(ctx, game);
 
-  // Score block, top left.
-  panel(ctx, 16, 16, 218, 104, 0.66);
-  label(ctx, 'SCORE', 34, 36, 13, '#ffd9a0', 'left');
-  label(ctx, String(game.score).padStart(5, '0'), 34, 66, 32, '#ffffff', 'left');
-  label(ctx, `RINGS ${Math.min(game.nextRing, game.world.rings.length)}/${game.world.rings.length}`, 34, 96, 15, '#8cdcff', 'left');
-  label(ctx, `★ ${game.starsCollected || 0}/${(game.world.stars || []).length}`, 128, 96, 15, '#ffd23e', 'left');
-  label(ctx, formatTime(game.time), 216, 96, 16, '#fff3da', 'right');
-  if (game.combo > 1) label(ctx, `COMBO ×${game.combo}`, 216, 40, 15, '#ffb042', 'right');
+  // Mission block, top left: game name + the one number that matters.
+  panel(ctx, 16, 16, 292, 158, 0.78);
+  label(ctx, 'DAWNWING', 36, 42, 27, '#ffd9a0', 'left');
+  label(ctx, formatTime(game.time), 288, 42, 20, '#fff3da', 'right');
+  const mission = game.nextRing >= game.world.rings.length
+    ? 'LAND ⚑' : `RING ${game.nextRing + 1} / ${game.world.rings.length}`;
+  label(ctx, mission, 36, 86, 40, '#ffffff', 'left');
+  label(ctx, `SCORE ${String(game.score).padStart(5, '0')}`, 36, 120, 18, '#8cdcff', 'left');
+  label(ctx, `★ ${game.starsCollected || 0}/${(game.world.stars || []).length}`, 288, 120, 19, '#ffd23e', 'right');
+  if (game.combo > 1) label(ctx, `COMBO ×${game.combo} · centre pass = BOOST`, 36, 148, 15.5, '#ffb042', 'left');
 
   if (game.screen === 'flying') drawTargetArrow(ctx, game);
 
-  // Instrument cluster along the bottom edge, clear of the aircraft.
-  panel(ctx, 18, 636, 360, 148, 0.78);
-  gauge(ctx, 104, 712, 52, 'SPEED km/h', String(Math.round(plane.speed)), plane.speed / 300, '#5fd4ff', 10);
-  artificialHorizon(ctx, plane, 222, 712, 48);
-  gauge(ctx, 330, 712, 52, 'ALTITUDE m', String(Math.max(0, Math.round(plane.y - 26))), Math.max(0, plane.y - 26) / 800, '#ffb042', 8);
+  // Lit instrument cluster: speed / attitude / altitude, big enough to
+  // read when the whole frame is shrunk to a contact sheet.
+  panel(ctx, 16, 618, 452, 168, 0.84);
+  gauge(ctx, 102, 706, 62, 'SPEED km/h', String(Math.round(plane.speed)), plane.speed / 300, '#5fd4ff', 10);
+  artificialHorizon(ctx, plane, 242, 706, 56);
+  gauge(ctx, 382, 706, 62, 'ALTITUDE m', String(Math.max(0, Math.round(plane.y - 26))), Math.max(0, plane.y - 26) / 800, '#ffb042', 8);
 
-  panel(ctx, 902, 636, 360, 148, 0.78);
-  bar(ctx, 926, 678, 312, plane.throttle, plane.boosting ? '#ff7a3c' : '#6ee6a0',
-    plane.boosting ? 'THROTTLE · BOOST' : 'THROTTLE', `${Math.round(plane.throttle * 100)}%`);
-  bar(ctx, 926, 722, 312, game.fuel / 100, game.fuel < 22 ? '#ff5a4e' : '#ffd23e',
+  // Engine panel: throttle, fuel and the ring-charged boost meter.
+  panel(ctx, 812, 618, 452, 168, 0.84);
+  bar(ctx, 838, 662, 400, plane.throttle, plane.boosting ? '#ff7a3c' : '#6ee6a0',
+    plane.boosting ? 'THROTTLE · BOOSTING' : 'THROTTLE', `${Math.round(plane.throttle * 100)}%`);
+  bar(ctx, 838, 708, 400, game.fuel / 100, game.fuel < 22 ? '#ff5a4e' : '#ffd23e',
     'FUEL', `${Math.max(0, Math.round(game.fuel))}%`);
-  label(ctx, `VERT ${plane.vy >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(plane.vy))} m/s`, 926, 758, 14.5, '#cfe8ff', 'left');
-  label(ctx, game.windLabel || 'WIND CALM', 1238, 758, 14.5, '#cfe8ff', 'right');
+  bar(ctx, 838, 754, 400, (game.boostCharge || 0) / 100, '#5fd4ff',
+    'BOOST · SHIFT', `${Math.round(game.boostCharge || 0)}%`);
 
   if (game.screen !== 'flying') return;
   // Centre reticle the pilot aims through the rings with.
@@ -265,22 +273,24 @@ export function drawHud(ctx, game) {
   ctx.beginPath(); ctx.arc(640, 398, 3, 0, Math.PI * 2);
   ctx.fillStyle = '#ffb042'; ctx.fill();
 
-  // Mechanic chips: thermal lift and gust state, always readable.
-  const chips = [];
-  if (game.inThermal) chips.push(['THERMAL ↑ +LIFT', '#8cdcff']);
-  if (game.gustWarn) chips.push([game.gustWarn, '#ffb27a']);
-  chips.forEach(([text, colour], i) => {
-    const y = 128 + i * 38;
-    panel(ctx, 640 - 118, y - 16, 236, 32, 0.78);
-    label(ctx, text, 640, y + 1, 16.5, colour);
-  });
+  // One mechanic callout at a time, large: a gust front gets a giant
+  // sideways arrow (it is physically pushing the aircraft), a thermal
+  // gets one clean lift banner. Never a stack of small chips.
+  if (game.gustWarn) {
+    const dir = game.gustDir >= 0 ? 1 : -1;
+    panel(ctx, 428, 116, 424, 58, 0.86);
+    label(ctx, `${dir > 0 ? '➡➡' : '⬅⬅'} GUST ${Math.abs(Math.round(game.gustKt || 0))} kt ${dir > 0 ? '➡➡' : '⬅⬅'}`, 640, 146, 31, '#ffb27a');
+  } else if (game.inThermal) {
+    panel(ctx, 472, 116, 336, 52, 0.82);
+    label(ctx, 'THERMAL ↑ FREE LIFT', 640, 143, 25, '#8cdcff');
+  }
   if (game.message && game.messageT > 0) {
     const a = clamp(game.messageT, 0, 1);
     ctx.globalAlpha = a;
-    ctx.font = `800 25px ${FONT}`;
+    ctx.font = `800 31px ${FONT}`;
     const mw = ctx.measureText(game.message).width + 44;
-    panel(ctx, 640 - mw / 2, 176, mw, 40, 0.72);
-    label(ctx, game.message, 640, 197, 25, game.messageColour || '#ffe9a8');
+    panel(ctx, 640 - mw / 2, 182, mw, 48, 0.80);
+    label(ctx, game.message, 640, 207, 31, game.messageColour || '#ffe9a8');
     ctx.globalAlpha = 1;
   }
   if (game.warning) {
@@ -326,11 +336,11 @@ export function drawTitle(ctx, game) {
       roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 17);
       ctx.strokeStyle = '#ffb042'; ctx.lineWidth = 3.4; ctx.stroke();
     }
-    label(ctx, course.name, x + w / 2, y + 30, 24, selected ? '#ffb042' : '#ffffff');
-    ctx.font = `600 15.5px ${FONT}`;
+    label(ctx, course.name, x + w / 2, y + 30, 27, selected ? '#ffb042' : '#ffffff');
+    ctx.font = `600 17px ${FONT}`;
     ctx.textAlign = 'center'; ctx.fillStyle = '#d7e8ff';
     wrapText(ctx, course.blurb, x + w / 2, y + 62, w - 36, 20);
-    label(ctx, `${course.rings} rings · par ${formatTime(course.par)}`, x + w / 2, y + h - 20, 14.5, '#8cdcff');
+    label(ctx, `${course.rings} rings · par ${formatTime(course.par)}${course.wind ? ' · gusts' : ''}`, x + w / 2, y + h - 20, 17, '#8cdcff');
     game.courseCards.push({ x, y, w, h, index: i });
   });
 
@@ -367,27 +377,28 @@ export function drawWin(ctx, game) {
     ctx.fillRect(-5, -2.5, 10, 5); ctx.restore();
   }
   ctx.globalAlpha = 1;
-  panel(ctx, 52, 96, 540, 478, 0.88);
-  label(ctx, '🛬  TOUCHDOWN AT DAWNPOST', 322, 168, 20, '#6ee6a0');
-  ctx.save(); ctx.translate(-318, 0); bigTitle(ctx, 'SORTIE COMPLETE', 228, 46); ctx.restore();
+  panel(ctx, 44, 72, 576, 520, 0.92);
+  label(ctx, '🛬  TOUCHDOWN AT DAWNPOST', 332, 122, 22, '#6ee6a0');
+  ctx.save(); ctx.translate(-308, 0); bigTitle(ctx, 'SORTIE COMPLETE', 176, 50); ctx.restore();
   const stars = game.stars || 1;
   for (let i = 0; i < 3; i++) {
-    label(ctx, '★', 262 + i * 60, 292, 52, i < stars ? '#ffd23e' : 'rgba(255,255,255,0.22)');
+    label(ctx, '★', 262 + i * 70, 240, 64, i < stars ? '#ffd23e' : 'rgba(255,255,255,0.22)');
   }
+  label(ctx, `LANDING: ${(game.landingGrade || 'Smooth').toUpperCase()}`, 332, 300, 30, '#6ee6a0');
   const rows = [
     ['Rings threaded', `${game.world.rings.length} / ${game.world.rings.length}`],
     ['Bullseyes', String(game.bullseyes)],
     ['Stars collected', `${game.starsCollected || 0} / ${(game.world.stars || []).length}`],
     ['Flight time', `${formatTime(game.finishTime)}  (par ${formatTime(game.course.par)})`],
     ['Fuel remaining', `${Math.max(0, Math.round(game.fuel))}%`],
-    ['Landing', game.landingGrade || 'Smooth'],
-    ['Final score', String(game.score)],
+    ['FINAL SCORE', String(game.score)],
   ];
   rows.forEach(([k, v], i) => {
-    label(ctx, k, 112, 340 + i * 29, 17.5, '#cfe8ff', 'left', 600);
-    label(ctx, v, 532, 340 + i * 29, 17.5, '#ffffff', 'right');
+    const big = i === rows.length - 1;
+    label(ctx, k, 96, 352 + i * 36, big ? 24 : 20, big ? '#ffd9a0' : '#cfe8ff', 'left', 700);
+    label(ctx, v, 568, 352 + i * 36, big ? 30 : 21, '#ffffff', 'right');
   });
-  label(ctx, 'ENTER fly again · 1–3 pick a course · T title', 322, 548, 16, '#ffb042');
+  label(ctx, 'ENTER fly again · 1–3 pick a course · T title', 332, 576, 17, '#ffb042');
 }
 
 export function drawLoss(ctx, game) {

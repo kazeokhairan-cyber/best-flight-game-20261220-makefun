@@ -234,11 +234,11 @@ function drawCloud(ctx, cam, cloud, time) {
   for (let i = 0; i < cloud.puffs; i++) {
     const ox = (rnd() - 0.5) * cloud.s * 1.7 * base.s;
     const oy = (rnd() - 0.5) * cloud.s * 0.34 * base.s;
-    const r = Math.min(cloud.s * (0.34 + rnd() * 0.3) * base.s, 62);
+    const r = Math.min(cloud.s * (0.30 + rnd() * 0.24) * base.s, 42);
     if (r < 2) continue;
     const g = ctx.createRadialGradient(base.x + ox, base.y + oy - r * 0.35, r * 0.1, base.x + ox, base.y + oy, r);
-    g.addColorStop(0, 'rgba(255,244,230,0.78)');
-    g.addColorStop(0.65, 'rgba(248,214,205,0.55)');
+    g.addColorStop(0, 'rgba(255,244,230,0.52)');
+    g.addColorStop(0.65, 'rgba(248,214,205,0.34)');
     g.addColorStop(1, 'rgba(240,200,205,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(base.x + ox, base.y + oy, r, 0, Math.PI * 2); ctx.fill();
@@ -301,9 +301,22 @@ function drawRing(ctx, cam, ring, kind, time, index) {
   }
   const pts = ringPoints(cam, ring);
   if (!pts) return;
-  const pulse = kind === 'next' ? 1 + Math.sin(time * 4.2) * 0.06 : 1;
+  const pulse = kind === 'next' ? 1 + Math.sin(time * 4.2) * 0.035 : 1;
   ctx.save();
-  if (kind === 'next') { ctx.shadowColor = 'rgba(255,176,66,0.95)'; ctx.shadowBlur = 26; }
+  if (kind === 'next') {
+    // One huge, unmistakable target: dark halo, amber tube, white core.
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = centre.x + (p.x - centre.x) * pulse;
+      const y = centre.y + (p.y - centre.y) * pulse;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(70,32,4,0.55)';
+    ctx.lineWidth = clamp(34 * centre.s, 4, 38);
+    ctx.stroke();
+    ctx.shadowColor = 'rgba(255,176,66,0.98)'; ctx.shadowBlur = 34;
+  }
   ctx.beginPath();
   pts.forEach((p, i) => {
     const x = centre.x + (p.x - centre.x) * pulse;
@@ -312,19 +325,30 @@ function drawRing(ctx, cam, ring, kind, time, index) {
   });
   ctx.closePath();
   ctx.strokeStyle = kind === 'next' ? '#ffb042' : kind === 'done' ? 'rgba(110,230,160,0.55)' : 'rgba(120,220,255,0.75)';
-  ctx.lineWidth = clamp((kind === 'next' ? 15 : 9) * centre.s, 2, 17);
+  ctx.lineWidth = clamp((kind === 'next' ? 24 : 9) * centre.s, 2, 28);
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = clamp(3.4 * centre.s, 1, 4);
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = clamp(5 * centre.s, 1, 6);
   ctx.stroke();
-  ctx.fillStyle = kind === 'next' ? 'rgba(255,190,90,0.13)' : 'rgba(140,225,255,0.07)';
+  ctx.fillStyle = kind === 'next' ? 'rgba(255,190,90,0.06)' : 'rgba(140,225,255,0.05)';
   ctx.fill();
   ctx.restore();
 
-  // Number badge at the top of the ring and chevrons pointing through it.
+  // Four lit orbs on the next ring: depth cue without inner clutter.
+  if (kind === 'next') {
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const ox = centre.x + Math.cos(a) * ring.r * centre.s * pulse;
+      const oy = centre.y + Math.sin(a) * ring.r * centre.s * pulse;
+      ctx.beginPath(); ctx.arc(ox, oy, clamp(11 * centre.s, 3, 13), 0, Math.PI * 2);
+      ctx.fillStyle = '#fff3da'; ctx.fill();
+      ctx.strokeStyle = '#ff9d2e'; ctx.lineWidth = 3; ctx.stroke();
+    }
+  }
+  // Number badge at the top of the ring.
   const topY = centre.y - ring.r * centre.s * pulse;
-  const badgeR = clamp(21 * centre.s, 7, 21);
+  const badgeR = clamp(26 * centre.s, 8, 27);
   ctx.beginPath(); ctx.arc(centre.x, topY, badgeR, 0, Math.PI * 2);
   ctx.fillStyle = kind === 'next' ? '#ff9d2e' : 'rgba(24,42,72,0.85)';
   ctx.fill();
@@ -333,19 +357,6 @@ function drawRing(ctx, cam, ring, kind, time, index) {
   ctx.font = `800 ${Math.round(badgeR * 1.05)}px "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(String(index + 1), centre.x, topY + 1);
-  if (kind === 'next' && centre.fwd < 2600) {
-    ctx.strokeStyle = 'rgba(255,220,150,0.95)';
-    ctx.lineWidth = clamp(6 * centre.s, 2, 6);
-    for (let i = 0; i < 3; i++) {
-      const yy = centre.y + (i - 1) * ring.r * 0.42 * centre.s;
-      const ww = ring.r * 0.34 * centre.s;
-      ctx.beginPath();
-      ctx.moveTo(centre.x - ww, yy - ww * 0.5);
-      ctx.lineTo(centre.x, yy + ww * 0.35);
-      ctx.lineTo(centre.x + ww, yy - ww * 0.5);
-      ctx.stroke();
-    }
-  }
 }
 
 function drawRunway(ctx, cam, runway, active, time) {
@@ -401,12 +412,12 @@ function drawRunway(ctx, cam, runway, active, time) {
   // Approach chevrons floating over the threshold when it is the goal.
   if (active) {
     const gate = project(cam, runway.x - fx * (runway.length / 2 + 260), runway.y + 120, runway.z - fz * (runway.length / 2 + 260));
-    if (gate) {
+    if (gate && gate.fwd > 520) {
       ctx.strokeStyle = 'rgba(140,255,190,0.95)';
       ctx.lineWidth = clamp(7 * gate.s, 2, 7);
       for (let i = 0; i < 3; i++) {
-        const yy = gate.y + i * 34 * gate.s;
-        const ww = 90 * gate.s;
+        const yy = gate.y + i * Math.min(34 * gate.s, 30);
+        const ww = Math.min(90 * gate.s, 84);
         ctx.beginPath();
         ctx.moveTo(gate.x - ww, yy - ww * 0.42);
         ctx.lineTo(gate.x, yy + ww * 0.3);
@@ -423,33 +434,22 @@ function drawThermal(ctx, cam, th, time) {
   if (!base) return;
   const w = clamp(th.r * base.s, 4, 190);
   ctx.save();
-  ctx.strokeStyle = 'rgba(140,240,255,0.75)';
+  ctx.strokeStyle = 'rgba(140,240,255,0.55)';
   ctx.lineCap = 'round';
   for (let k = 0; k < 3; k++) {
     ctx.beginPath();
     for (let i = 0; i <= 26; i++) {
       const t = i / 26;
       const a = t * Math.PI * 5 + time * 2.6 + k * 2.1;
-      const p = project(cam, th.x + Math.cos(a) * th.r * 0.62, t * 560, th.z + Math.sin(a) * th.r * 0.62);
+      const p = project(cam, th.x + Math.cos(a) * th.r * 0.45, t * 440, th.z + Math.sin(a) * th.r * 0.45);
       if (!p) continue;
       i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
     }
-    ctx.globalAlpha = 0.34 + k * 0.16;
+    ctx.globalAlpha = 0.20 + k * 0.10;
     ctx.lineWidth = clamp(5 * base.s, 1.4, 5);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  const top = project(cam, th.x, 600, th.z);
-  if (top && base.fwd < 3800) {
-    ctx.font = '800 17px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(10,30,52,0.72)';
-    const labelW = 150;
-    ctx.beginPath(); ctx.roundRect(top.x - labelW / 2 - 96, top.y - 15, labelW, 30, 15); ctx.fill();
-    ctx.strokeStyle = 'rgba(140,240,255,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#bdf3ff';
-    ctx.fillText('THERMAL ↑ LIFT', top.x - 96, top.y + 1);
-  }
   void w;
   ctx.restore();
 }
@@ -458,7 +458,7 @@ function drawThermal(ctx, cam, th, time) {
 function drawStar(ctx, cam, st, time) {
   const p = project(cam, st.x, st.y + Math.sin(time * 2.4 + st.x) * 7, st.z);
   if (!p) return;
-  const r = clamp(40 * p.s, 5, 34) * (1 + Math.sin(time * 4 + st.z) * 0.1);
+  const r = clamp(30 * p.s, 5, 25) * (1 + Math.sin(time * 4 + st.z) * 0.1);
   ctx.save();
   const halo = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 2.1);
   halo.addColorStop(0, 'rgba(255,220,110,0.85)');
@@ -503,11 +503,12 @@ export function drawWorld(ctx, game) {
     if (!p || p.fwd > 9000) return;
     const kind = ring.passed ? 'done' : i === game.nextRing ? 'next' : 'later';
     if (kind === 'done' && p.fwd > 2400) return;
+    if (kind === 'later' && i > game.nextRing + 1) return;
     drawables.push({ fwd: p.fwd, draw: () => drawRing(ctx, cam, ring, kind, time, i) });
   });
   for (const th of world.thermals || []) {
     const p = project(cam, th.x, 0, th.z);
-    if (p && p.fwd < 7000) drawables.push({ fwd: p.fwd, draw: () => drawThermal(ctx, cam, th, time) });
+    if (p && p.fwd < 5200) drawables.push({ fwd: p.fwd, draw: () => drawThermal(ctx, cam, th, time) });
   }
   for (const st of world.stars || []) {
     if (st.taken) continue;
@@ -520,14 +521,14 @@ export function drawWorld(ctx, game) {
   // Clouds last so the aircraft can punch through their edges visually.
   const clouds = world.clouds
     .map(c => ({ c, p: project(cam, c.x, c.y, c.z) }))
-    .filter(o => o.p && o.p.fwd < 9000 && o.p.fwd > 750)
+    .filter(o => o.p && o.p.fwd < 9000 && o.p.fwd > 1500 && !(o.p.fwd < 3400 && Math.hypot(o.p.x - 640, o.p.y - 340) < 330))
     .sort((a, b) => b.p.fwd - a.p.fwd);
   for (const { c } of clouds) drawCloud(ctx, cam, c, time);
 
   // A small flock of gulls wheeling near the coast.
   ctx.strokeStyle = 'rgba(40,48,72,0.8)';
   ctx.lineWidth = 2.4;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 3; i++) {
     const gx = plane.x + Math.sin(time * 0.24 + i * 1.7) * 420 + i * 60;
     const gz = plane.z - 900 - i * 130;
     const gy = plane.y + 90 + Math.sin(time * 0.9 + i) * 22;
